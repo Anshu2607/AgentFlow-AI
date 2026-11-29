@@ -1,0 +1,273 @@
+import {
+  Zap,
+  BrainCircuit,
+  GitBranch,
+  Layers3,
+  Clock3,
+  Database,
+} from "lucide-react";
+
+import type {
+  EditorNodeDefinition,
+  EditorNodeType,
+  NodeCategory,
+} from "./editor.types";
+
+export const nodeLibrary: EditorNodeDefinition[] = [
+
+  // Manual Trigger
+
+  {
+    type: "manual_trigger",
+
+    label: "Manual Trigger",
+
+    description:
+      "Start a workflow manually with user-provided input.",
+
+    category: "trigger",
+
+    icon: Zap,
+
+    color: "#60a5fa",
+
+    defaultConfig: {},
+
+    hasInput: false,
+
+    hasOutput: true,
+  },
+
+  // AI Agent
+
+  {
+    type: "ai_agent",
+
+    label: "AI Agent",
+
+    description:
+      "Analyze, summarize, classify or generate content using AI.",
+
+    category: "intelligence",
+
+    icon: BrainCircuit,
+
+    color: "#a78bfa",
+
+    defaultConfig: {
+      systemPrompt:
+        "You are a helpful AI assistant.",
+
+      instruction:
+        "Analyze the provided input and return a useful response.",
+
+      outputFormat: "text",
+
+      includeMetadata: false,
+    },
+
+    hasInput: true,
+
+    hasOutput: true,
+  },
+
+  // Condition
+
+  {
+    type: "condition",
+
+    label: "Condition",
+
+    description:
+      "Evaluate a condition and select the true or false branch.",
+
+    category: "logic",
+
+    icon: GitBranch,
+
+    color: "#fbbf24",
+
+    defaultConfig: {
+      field: "status",
+
+      operator: "equals",
+
+      value: "success",
+    },
+
+    hasInput: true,
+
+    hasOutput: true,
+  },
+
+  // Transform
+
+  {
+    type: "transform",
+
+    label: "Transform",
+
+    description:
+      "Modify, filter or transform incoming workflow data.",
+
+    category: "processing",
+
+    icon: Layers3,
+
+    color: "#22d3ee",
+
+    defaultConfig: {
+      operation: "passthrough",
+    },
+
+    hasInput: true,
+
+    hasOutput: true,
+  },
+
+  // Delay
+
+  {
+    type: "delay",
+
+    label: "Delay",
+
+    description:
+      "Pause workflow execution for a specified duration.",
+
+    category: "utility",
+
+    icon: Clock3,
+
+    color: "#fb923c",
+
+    defaultConfig: {
+      durationMs: 1000,
+    },
+
+    hasInput: true,
+
+    hasOutput: true,
+  },
+
+  // Output
+
+  {
+    type: "output",
+
+    label: "Output",
+
+    description:
+      "Return the final result of the workflow.",
+
+    category: "output",
+
+    icon: Database,
+
+    color: "#34d399",
+
+    defaultConfig: {},
+
+    hasInput: true,
+
+    hasOutput: false,
+  },
+];
+
+export const nodeCategories: {
+  id: NodeCategory;
+  label: string;
+}[] = [
+
+  {
+    id: "trigger",
+    label: "Triggers",
+  },
+
+  {
+    id: "intelligence",
+    label: "Artificial Intelligence",
+  },
+
+  {
+    id: "logic",
+    label: "Logic & Conditions",
+  },
+
+  {
+    id: "processing",
+    label: "Data Processing",
+  },
+
+  {
+    id: "utility",
+    label: "Utilities",
+  },
+
+  {
+    id: "output",
+    label: "Outputs",
+  },
+];
+
+export const getNodeDefinition = (
+  type: string
+): EditorNodeDefinition | undefined => {
+
+  return nodeLibrary.find(
+    (node) => node.type === type
+  );
+};
+
+export const getNodesByCategory = (
+  category: NodeCategory
+): EditorNodeDefinition[] => {
+
+  return nodeLibrary.filter(
+    (node) => node.category === category
+  );
+};
+
+export const searchNodes = (
+  query: string
+): EditorNodeDefinition[] => {
+
+  const normalizedQuery =
+    query.trim().toLowerCase();
+
+  if (!normalizedQuery) {
+
+    return nodeLibrary;
+  }
+
+  return nodeLibrary.filter((node) => {
+
+    return (
+
+      node.label
+        .toLowerCase()
+        .includes(normalizedQuery) ||
+
+      node.description
+        .toLowerCase()
+        .includes(normalizedQuery) ||
+
+      node.type
+        .toLowerCase()
+        .includes(normalizedQuery) ||
+
+      node.category
+        .toLowerCase()
+        .includes(normalizedQuery)
+    );
+  });
+};
+
+export const isEditorNodeType = (
+  value: string
+): value is EditorNodeType => {
+
+  return nodeLibrary.some(
+    (node) => node.type === value
+  );
+};

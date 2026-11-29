@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useState,
-} from "react";
-
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-
 import axios from "axios";
 
 import {
@@ -13,6 +8,7 @@ import {
   Workflow,
   Play,
   Pencil,
+  Eye,
   Trash2,
   History,
   Loader2,
@@ -22,28 +18,21 @@ import {
   Power,
   RefreshCw,
   AlertCircle,
+  Sparkles,
+  LayoutDashboard,
 } from "lucide-react";
 
-import {
-  workflowService,
-} from "../services/workflow.service";
+import { workflowService } from "../services/workflow.service";
 
-import WorkflowForm
-  from "../components/WorkflowForm";
-
-import RunWorkflowModal
-  from "../components/RunWorkflowModal";
+import RunWorkflowModal from "../components/RunWorkflowModal";
 
 import type {
   Workflow as WorkflowData,
   WorkflowStatus,
   Pagination,
-  CreateWorkflowInput,
 } from "../types/workflow.types";
 
-const getErrorMessage = (
-  error: unknown
-): string => {
+const getErrorMessage = (error: unknown): string => {
   if (axios.isAxiosError(error)) {
     return (
       error.response?.data?.message ??
@@ -56,6 +45,9 @@ const getErrorMessage = (
     : "Something went wrong.";
 };
 
+const secondaryButton =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-800 px-3 py-2 text-xs text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+
 export default function Workflows() {
   const navigate = useNavigate();
 
@@ -66,30 +58,16 @@ export default function Workflows() {
     useState<Pagination | null>(null);
 
   const [page, setPage] = useState(1);
-
   const [search, setSearch] = useState("");
-
-  const [debouncedSearch, setDebouncedSearch] =
-    useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   const [status, setStatus] =
     useState<WorkflowStatus | "all">("all");
 
-  const [isLoading, setIsLoading] =
-    useState(true);
-
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-
   const [notice, setNotice] = useState("");
-
-  const [reloadKey, setReloadKey] =
-    useState(0);
-
-  const [formOpen, setFormOpen] =
-    useState(false);
-
-  const [editingWorkflow, setEditingWorkflow] =
-    useState<WorkflowData | undefined>();
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [runningWorkflow, setRunningWorkflow] =
     useState<WorkflowData | null>(null);
@@ -97,13 +75,7 @@ export default function Workflows() {
   const [busyId, setBusyId] =
     useState<string | null>(null);
 
-  const [isSaving, setIsSaving] =
-    useState(false);
-
-  const [formError, setFormError] =
-    useState("");
-
-  // Debounced search
+  // Debounced search.
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -114,7 +86,7 @@ export default function Workflows() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Fetch real workflow records
+  // Fetch workflows from the backend.
 
   useEffect(() => {
     let cancelled = false;
@@ -124,47 +96,32 @@ export default function Workflows() {
       setError("");
 
       try {
-        const result =
-          await workflowService.getAll({
-            page,
-            limit: 9,
-
-            search:
-              debouncedSearch || undefined,
-
-            status:
-              status === "all"
-                ? undefined
-                : status,
-          });
+        const result = await workflowService.getAll({
+          page,
+          limit: 9,
+          search: debouncedSearch || undefined,
+          status: status === "all" ? undefined : status,
+        });
 
         if (cancelled) return;
 
         if (
           page > 1 &&
-          page > Math.max(
-            1,
-            result.pagination.totalPages
-          )
+          page > Math.max(1, result.pagination.totalPages)
         ) {
           setPage(
-            Math.max(
-              1,
-              result.pagination.totalPages
-            )
+            Math.max(1, result.pagination.totalPages)
           );
           return;
         }
 
         setWorkflows(result.workflows);
-
         setPagination(result.pagination);
 
       } catch (error) {
         if (!cancelled) {
           setError(getErrorMessage(error));
         }
-
       } finally {
         if (!cancelled) {
           setIsLoading(false);
@@ -177,124 +134,51 @@ export default function Workflows() {
     return () => {
       cancelled = true;
     };
-
-  }, [
-    page,
-    debouncedSearch,
-    status,
-    reloadKey,
-  ]);
+  }, [page, debouncedSearch, status, reloadKey]);
 
   const reload = () => {
     setReloadKey((value) => value + 1);
   };
 
-  // Create workflow modal
+  // Open a new visual workflow editor.
 
-  const openCreateForm = () => {
-    setEditingWorkflow(undefined);
-    setFormError("");
-    setFormOpen(true);
+  const handleCreateWorkflow = () => {
+    navigate("/workflow-editor");
   };
 
-  // Edit workflow modal
+  // Open the AI Workflow Generator.
 
-  const openEditForm = (
+  const handleGenerateWorkflow = () => {
+    navigate("/ai-generator");
+  };
+
+  // Open an existing workflow in the visual editor.
+  // Draft workflows are editable.
+  // Active and archived workflows are read-only.
+
+  const handleOpenWorkflow = (
     workflow: WorkflowData
   ) => {
-    setEditingWorkflow(workflow);
-    setFormError("");
-    setFormOpen(true);
+    navigate(
+      `/workflow-editor?id=${encodeURIComponent(
+        workflow._id
+      )}`
+    );
   };
 
-  // Save workflow
-
-  const handleSave = async (
-    input: CreateWorkflowInput
-  ) => {
-    setIsSaving(true);
-    setFormError("");
-    setNotice("");
-
-    try {
-      if (editingWorkflow) {
-
-        await workflowService.update(
-          editingWorkflow._id,
-          input
-        );
-
-        setNotice(
-          "Workflow updated successfully."
-        );
-
-      } else {
-
-        await workflowService.create({
-          ...input,
-
-          nodes: [
-            {
-              id: "trigger-1",
-              type: "manual_trigger",
-              label: "Manual Trigger",
-              position: { x: 0, y: 0 },
-              config: {},
-            },
-            {
-              id: "output-1",
-              type: "output",
-              label: "Output",
-              position: { x: 300, y: 0 },
-              config: {},
-            },
-          ],
-
-          edges: [
-            {
-              id: "edge-1",
-              source: "trigger-1",
-              target: "output-1",
-            },
-          ],
-        });
-
-        setNotice(
-          "Workflow created successfully."
-        );
-
-        setPage(1);
-        setSearch("");
-        setDebouncedSearch("");
-        setStatus("all");
-      }
-
-      setFormOpen(false);
-
-      reload();
-
-    } catch (error) {
-      setFormError(
-        getErrorMessage(error)
-      );
-
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // Activate / deactivate
+  // Activate or deactivate a workflow.
 
   const handleToggleStatus = async (
     workflow: WorkflowData
   ) => {
+    if (busyId !== null) return;
+
     setBusyId(workflow._id);
     setError("");
     setNotice("");
 
     try {
       if (workflow.status === "active") {
-
         await workflowService.deactivate(
           workflow._id
         );
@@ -302,9 +186,7 @@ export default function Workflows() {
         setNotice(
           "Workflow deactivated successfully."
         );
-
       } else {
-
         await workflowService.activate(
           workflow._id
         );
@@ -318,17 +200,18 @@ export default function Workflows() {
 
     } catch (error) {
       setError(getErrorMessage(error));
-
     } finally {
       setBusyId(null);
     }
   };
 
-  // Delete workflow
+  // Delete an existing workflow.
 
   const handleDelete = async (
     workflow: WorkflowData
   ) => {
+    if (busyId !== null) return;
+
     const confirmed = window.confirm(
       `Delete "${workflow.name}"? This cannot be undone.`
     );
@@ -340,9 +223,7 @@ export default function Workflows() {
     setNotice("");
 
     try {
-      await workflowService.remove(
-        workflow._id
-      );
+      await workflowService.remove(workflow._id);
 
       setNotice(
         "Workflow deleted successfully."
@@ -352,52 +233,63 @@ export default function Workflows() {
 
     } catch (error) {
       setError(getErrorMessage(error));
-
     } finally {
       setBusyId(null);
     }
   };
 
-  const secondaryButton =
-    "inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-800 px-3 py-2 text-xs text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
-
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
 
-      {/* Page heading */}
+      {/* Page Header */}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">
             Workflows
           </h1>
 
-          <p className="text-sm text-zinc-400 mt-2">
+          <p className="mt-2 text-sm text-zinc-400">
             Create, manage and execute intelligent automations.
           </p>
         </div>
 
-        <button
-          onClick={openCreateForm}
-          className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-sm font-medium transition-colors"
-        >
-          <Plus size={18} />
-          New workflow
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
 
-      </div>
+          <button
+            type="button"
+            onClick={handleGenerateWorkflow}
+            className="flex items-center justify-center gap-2 rounded-lg border border-violet-500/20 bg-violet-500/10 px-4 py-3 text-sm font-medium text-violet-400 transition-colors hover:bg-violet-500/20"
+          >
+            <Sparkles size={17} />
+            Generate with AI
+          </button>
 
-      {/* Notifications */}
+          <button
+            type="button"
+            onClick={handleCreateWorkflow}
+            className="flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-violet-500"
+          >
+            <Plus size={18} />
+            New Workflow
+          </button>
+
+        </div>
+
+      </header>
+
+      {/* Success Notification */}
 
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between p-4 rounded-lg border border-emerald-500/20 bg-emerald-500/5 text-emerald-400 text-sm"
+          className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-400"
         >
-          {notice}
+          <span>{notice}</span>
 
           <button
+            type="button"
             onClick={() => setNotice("")}
             className="text-xs"
           >
@@ -406,18 +298,19 @@ export default function Workflows() {
         </div>
       )}
 
+      {/* Error Notification */}
+
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-3 p-4 rounded-lg border border-red-500/20 bg-red-500/5 text-red-400 text-sm"
+          className="flex items-center gap-3 rounded-lg border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400"
         >
-          <AlertCircle size={19} />
+          <AlertCircle size={19} className="shrink-0" />
 
-          <span className="flex-1">
-            {error}
-          </span>
+          <span className="flex-1">{error}</span>
 
           <button
+            type="button"
             onClick={() => setError("")}
             className="text-xs"
           >
@@ -426,9 +319,9 @@ export default function Workflows() {
         </div>
       )}
 
-      {/* Search and filters */}
+      {/* Search and Filters */}
 
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
 
         <div className="relative flex-1">
 
@@ -439,13 +332,13 @@ export default function Workflows() {
 
           <input
             value={search}
-            onChange={(e) =>
-              setSearch(e.target.value)
+            onChange={(event) =>
+              setSearch(event.target.value)
             }
             placeholder="Search workflows..."
             aria-label="Search workflows"
             maxLength={100}
-            className="w-full rounded-lg border border-zinc-800 bg-[#111113] pl-11 pr-4 py-3 text-sm outline-none focus:border-violet-500 placeholder:text-zinc-600"
+            className="w-full rounded-lg border border-zinc-800 bg-[#111113] py-3 pl-11 pr-4 text-sm outline-none placeholder:text-zinc-600 focus:border-violet-500"
           />
 
         </div>
@@ -453,50 +346,37 @@ export default function Workflows() {
         <select
           value={status}
           aria-label="Filter workflow status"
-          onChange={(e) => {
+          onChange={(event) => {
             setStatus(
-              e.target.value as
-                WorkflowStatus | "all"
+              event.target.value as WorkflowStatus | "all"
             );
 
             setPage(1);
           }}
           className="rounded-lg border border-zinc-800 bg-[#111113] px-4 py-3 text-sm outline-none"
         >
-          <option value="all">
-            All statuses
-          </option>
-
-          <option value="draft">
-            Draft
-          </option>
-
-          <option value="active">
-            Active
-          </option>
-
-          <option value="archived">
-            Archived
-          </option>
+          <option value="all">All statuses</option>
+          <option value="draft">Draft</option>
+          <option value="active">Active</option>
+          <option value="archived">Archived</option>
         </select>
 
         <button
+          type="button"
           onClick={reload}
           disabled={isLoading}
           aria-label="Refresh workflows"
-          className="flex items-center justify-center rounded-lg border border-zinc-800 bg-[#111113] px-4 py-3 text-zinc-400 hover:text-white"
+          className="flex items-center justify-center rounded-lg border border-zinc-800 bg-[#111113] px-4 py-3 text-zinc-400 hover:text-white disabled:opacity-50"
         >
           <RefreshCw
             size={18}
-            className={
-              isLoading ? "animate-spin" : ""
-            }
+            className={isLoading ? "animate-spin" : ""}
           />
         </button>
 
       </div>
 
-      {/* Workflow count */}
+      {/* Workflow Count */}
 
       {pagination && (
         <p className="text-xs text-zinc-500">
@@ -505,30 +385,27 @@ export default function Workflows() {
         </p>
       )}
 
-      {/* Loading state */}
+      {/* Loading State */}
 
       {isLoading ? (
-
-        <div className="min-h-72 flex items-center justify-center">
-
+        <div className="flex min-h-72 items-center justify-center">
           <Loader2
             size={30}
             className="animate-spin text-violet-400"
           />
-
         </div>
 
       ) : workflows.length === 0 ? (
 
-        <div className="rounded-xl border border-dashed border-zinc-800 bg-[#111113] py-16 px-6 text-center">
+        /* Empty State */
 
-          <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-violet-500/10 flex items-center justify-center">
+        <div className="rounded-xl border border-dashed border-zinc-800 bg-[#111113] px-6 py-16 text-center">
 
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-500/10">
             <Workflow
               size={30}
               className="text-violet-400"
             />
-
           </div>
 
           <h2 className="font-semibold">
@@ -537,203 +414,269 @@ export default function Workflows() {
               : "No workflows found"}
           </h2>
 
-          <p className="text-sm text-zinc-500 mt-2">
+          <p className="mt-2 text-sm text-zinc-500">
             {error
               ? "Refresh the page to try again."
               : "Create a workflow or adjust your filters."}
           </p>
 
           <button
-            onClick={error ? reload : openCreateForm}
-            className="inline-flex items-center gap-2 mt-6 bg-violet-600 hover:bg-violet-500 px-4 py-2.5 rounded-lg text-sm"
+            type="button"
+            onClick={
+              error ? reload : handleCreateWorkflow
+            }
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm hover:bg-violet-500"
           >
-            {error ? (
-              <RefreshCw size={17} />
-            ) : (
-              <Plus size={17} />
-            )}
-
             {error
-              ? "Try again"
-              : "Create workflow"}
+              ? <RefreshCw size={17} />
+              : <Plus size={17} />}
+
+            {error ? "Try again" : "Create workflow"}
           </button>
 
         </div>
 
       ) : (
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
+        /* Workflow Cards */
 
-          {workflows.map((workflow) => (
-            <div
-              key={workflow._id}
-              className="flex flex-col rounded-xl border border-zinc-800 bg-[#111113] p-5 hover:border-zinc-700 transition-colors"
-            >
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
 
-              {/* Workflow heading */}
+          {workflows.map((workflow) => {
+            const isDraft = workflow.status === "draft";
+            const isActive = workflow.status === "active";
+            const isArchived = workflow.status === "archived";
 
-              <div className="flex items-start gap-3">
+            const containsAI = workflow.nodes.some(
+              (node) => node.type === "ai_agent"
+            );
 
-                <div className="w-11 h-11 shrink-0 rounded-xl bg-violet-500/10 flex items-center justify-center">
-                  <Workflow
-                    size={22}
-                    className="text-violet-400"
-                  />
-                </div>
+            return (
+              <article
+                key={workflow._id}
+                className="flex min-w-0 flex-col rounded-xl border border-zinc-800 bg-[#111113] p-5 transition-colors hover:border-zinc-700"
+              >
 
-                <div className="min-w-0 flex-1">
+                {/* Workflow Header */}
 
-                  <h2 className="font-semibold text-sm break-words">
-                    {workflow.name}
-                  </h2>
+                <div className="flex items-start gap-3">
 
-                  <p className="text-xs leading-relaxed text-zinc-500 mt-2 line-clamp-2">
-                    {workflow.description ||
-                      "No description provided."}
-                  </p>
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/10">
 
-                </div>
-
-                <span
-                  className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] capitalize ${
-                    workflow.status === "active"
-                      ? "bg-emerald-500/10 text-emerald-400"
-                      : workflow.status === "draft"
-                      ? "bg-amber-500/10 text-amber-400"
-                      : "bg-zinc-800 text-zinc-400"
-                  }`}
-                >
-                  {workflow.status}
-                </span>
-
-              </div>
-
-              {/* Workflow metadata */}
-
-              <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 mt-6">
-
-                <span className="flex items-center gap-1.5">
-                  <Workflow size={14} />
-                  {workflow.nodes.length} nodes
-                </span>
-
-                <span className="flex items-center gap-1.5">
-                  <GitBranch size={14} />
-                  {workflow.edges.length} edges
-                </span>
-
-                <span>
-                  Version {workflow.version}
-                </span>
-
-              </div>
-
-              {/* Tags */}
-
-              <div className="flex flex-wrap gap-2 mt-4 min-h-7">
-
-                {workflow.tags.map((tag, index) => (
-                  <span
-                    key={`${tag}-${index}`}
-                    className="px-2 py-1 rounded-md text-[11px] bg-zinc-800/70 text-zinc-400"
-                  >
-                    {tag}
-                  </span>
-                ))}
-
-              </div>
-
-              <p className="text-xs text-zinc-600 mt-4 mb-5">
-                Updated{" "}
-                {new Date(
-                  workflow.updatedAt
-                ).toLocaleDateString()}
-              </p>
-
-              {/* Workflow actions */}
-
-              <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-zinc-800 mt-auto">
-
-                {workflow.status === "active" && (
-                  <button
-                    disabled={
-                      busyId !== null
-                    }
-                    onClick={() =>
-                      setRunningWorkflow(workflow)
-                    }
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-medium disabled:opacity-50"
-                  >
-                    <Play size={14} />
-                    Run
-                  </button>
-                )}
-
-                {workflow.status === "draft" && (
-                  <button
-                    onClick={() =>
-                      openEditForm(workflow)
-                    }
-                    disabled={busyId !== null}
-                    className={secondaryButton}
-                  >
-                    <Pencil size={14} />
-                    Edit
-                  </button>
-                )}
-
-                {workflow.status !== "archived" && (
-                  <button
-                    onClick={() =>
-                      void handleToggleStatus(workflow)
-                    }
-                    disabled={busyId !== null}
-                    className={secondaryButton}
-                  >
-                    {busyId === workflow._id ? (
-                      <Loader2
-                        size={14}
-                        className="animate-spin"
+                    {containsAI ? (
+                      <Sparkles
+                        size={22}
+                        className="text-violet-400"
                       />
                     ) : (
-                      <Power size={14} />
+                      <Workflow
+                        size={22}
+                        className="text-violet-400"
+                      />
                     )}
 
-                    {workflow.status === "active"
-                      ? "Deactivate"
-                      : "Activate"}
-                  </button>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleOpenWorkflow(workflow)
+                      }
+                      disabled={busyId !== null}
+                      className="text-left text-sm font-semibold wrap-break-word transition-colors hover:text-violet-400 disabled:opacity-50"
+                    >
+                      {workflow.name}
+                    </button>
+
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-500">
+                      {workflow.description ||
+                        "No description provided."}
+                    </p>
+
+                  </div>
+
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] capitalize ${
+                      isActive
+                        ? "bg-emerald-500/10 text-emerald-400"
+                        : isDraft
+                          ? "bg-amber-500/10 text-amber-400"
+                          : "bg-zinc-800 text-zinc-400"
+                    }`}
+                  >
+                    {workflow.status}
+                  </span>
+
+                </div>
+
+                {/* Workflow Metadata */}
+
+                <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-zinc-500">
+
+                  <span className="flex items-center gap-1.5">
+                    <Workflow size={14} />
+                    {workflow.nodes.length} nodes
+                  </span>
+
+                  <span className="flex items-center gap-1.5">
+                    <GitBranch size={14} />
+                    {workflow.edges.length} edges
+                  </span>
+
+                  <span>
+                    Version {workflow.version}
+                  </span>
+
+                </div>
+
+                {/* AI Capability Indicator */}
+
+                {containsAI && (
+                  <div className="mt-4">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/15 bg-violet-500/10 px-2 py-1 text-[11px] text-violet-400">
+                      <Sparkles size={12} />
+                      AI-Powered
+                    </span>
+                  </div>
                 )}
+
+                {/* Workflow Tags */}
+
+                <div className="mt-4 flex min-h-7 flex-wrap gap-2">
+
+                  {(workflow.tags ?? []).map(
+                    (tag, index) => (
+                      <span
+                        key={`${tag}-${index}`}
+                        className="rounded-md bg-zinc-800/70 px-2 py-1 text-[11px] text-zinc-400"
+                      >
+                        {tag}
+                      </span>
+                    )
+                  )}
+
+                </div>
+
+                {/* Updated Date */}
+
+                <p className="mb-5 mt-4 text-xs text-zinc-600">
+                  Updated{" "}
+                  {new Date(
+                    workflow.updatedAt
+                  ).toLocaleDateString()}
+                </p>
+
+                {/* Visual Editor Action */}
 
                 <button
+                  type="button"
+                  disabled={busyId !== null}
                   onClick={() =>
-                    navigate(
-                      `/executions?workflowId=${workflow._id}`
-                    )
+                    handleOpenWorkflow(workflow)
                   }
-                  className={secondaryButton}
+                  className={`mb-4 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                    isDraft
+                      ? "border border-violet-500/20 bg-violet-500/10 text-violet-400 hover:bg-violet-500/20"
+                      : "border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                  }`}
                 >
-                  <History size={14} />
-                  History
+                  {isDraft ? (
+                    <Pencil size={15} />
+                  ) : (
+                    <Eye size={15} />
+                  )}
+
+                  {isDraft
+                    ? "Edit in Visual Builder"
+                    : "View Workflow"}
                 </button>
 
-                {workflow.status !== "active" && (
+                {/* Workflow Actions */}
+
+                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-4">
+
+                  {/* Run Workflow */}
+
+                  {isActive && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() =>
+                        setRunningWorkflow(workflow)
+                      }
+                      className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium transition-colors hover:bg-violet-500 disabled:opacity-50"
+                    >
+                      <Play size={14} />
+                      Run
+                    </button>
+                  )}
+
+                  {/* Activate / Deactivate */}
+
+                  {!isArchived && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleToggleStatus(workflow)
+                      }
+                      disabled={busyId !== null}
+                      className={secondaryButton}
+                    >
+                      {busyId === workflow._id ? (
+                        <Loader2
+                          size={14}
+                          className="animate-spin"
+                        />
+                      ) : (
+                        <Power size={14} />
+                      )}
+
+                      {isActive
+                        ? "Deactivate"
+                        : "Activate"}
+                    </button>
+                  )}
+
+                  {/* Execution History */}
+
                   <button
+                    type="button"
                     onClick={() =>
-                      void handleDelete(workflow)
+                      navigate(
+                        `/executions?workflowId=${encodeURIComponent(
+                          workflow._id
+                        )}`
+                      )
                     }
-                    disabled={busyId !== null}
-                    aria-label={`Delete ${workflow.name}`}
-                    className="ml-auto p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+                    className={secondaryButton}
                   >
-                    <Trash2 size={16} />
+                    <History size={14} />
+                    History
                   </button>
-                )}
 
-              </div>
+                  {/* Delete Workflow */}
 
-            </div>
-          ))}
+                  {!isActive && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleDelete(workflow)
+                      }
+                      disabled={busyId !== null}
+                      aria-label={`Delete ${workflow.name}`}
+                      className="ml-auto rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400 disabled:opacity-40"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+
+                </div>
+
+              </article>
+            );
+          })}
 
         </div>
       )}
@@ -744,7 +687,7 @@ export default function Workflows() {
         pagination.totalPages > 1 &&
         !isLoading && (
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
 
             <p className="text-xs text-zinc-500">
               Page {pagination.page} of{" "}
@@ -754,9 +697,8 @@ export default function Workflows() {
             <div className="flex gap-2">
 
               <button
-                disabled={
-                  !pagination.hasPreviousPage
-                }
+                type="button"
+                disabled={!pagination.hasPreviousPage}
                 onClick={() =>
                   setPage((value) =>
                     Math.max(1, value - 1)
@@ -769,9 +711,8 @@ export default function Workflows() {
               </button>
 
               <button
-                disabled={
-                  !pagination.hasNextPage
-                }
+                type="button"
+                disabled={!pagination.hasNextPage}
                 onClick={() =>
                   setPage((value) => value + 1)
                 }
@@ -786,35 +727,38 @@ export default function Workflows() {
           </div>
         )}
 
-      {/* Create / Edit modal */}
-
-      {formOpen && (
-        <WorkflowForm
-          key={
-            editingWorkflow?._id ?? "new"
-          }
-          workflow={editingWorkflow}
-          isSaving={isSaving}
-          error={formError}
-          onClose={() => {
-            if (!isSaving) {
-              setFormOpen(false);
-            }
-          }}
-          onSubmit={handleSave}
-        />
-      )}
-
-      {/* Execution modal */}
+      {/* Execution Modal */}
 
       {runningWorkflow && (
         <RunWorkflowModal
           workflow={runningWorkflow}
-          onClose={() =>
-            setRunningWorkflow(null)
-          }
+          onClose={() => setRunningWorkflow(null)}
         />
       )}
+
+      {/* Visual Builder Information */}
+
+      <div className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+
+        <LayoutDashboard
+          size={19}
+          className="shrink-0 text-violet-400"
+        />
+
+        <div>
+          <p className="text-xs font-medium text-zinc-300">
+            Visual Workflow Builder
+          </p>
+
+          <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+            Create workflows manually or generate them
+            using AI. Draft workflows can be edited in
+            the visual builder. Active and archived
+            workflows are available in read-only mode.
+          </p>
+        </div>
+
+      </div>
 
     </div>
   );

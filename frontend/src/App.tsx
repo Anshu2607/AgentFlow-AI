@@ -8,25 +8,39 @@ import {
 } from "react-router-dom";
 
 // Layouts
+
 import DashboardLayout from "./layouts/DashboardLayout";
+
 import AuthLayout from "./layouts/AuthLayout";
 
 // Route Protection
+
 import ProtectedRoute from "./components/ProtectedRoute";
+
 import PublicRoute from "./components/PublicRoute";
 
 // Authentication Pages
+
 import Login from "./pages/Login";
+
 import Register from "./pages/Register";
 
 // Application Pages
+
 import Dashboard from "./pages/Dashboard";
+
 import Workflows from "./pages/Workflows";
+
 import Executions from "./pages/Executions";
+
 import AIGenerator from "./pages/AIGenerator";
+
+import WorkflowEditor from "./pages/WorkflowEditor";
+
 import ComingSoon from "./pages/ComingSoon";
 
 // Authentication Store
+
 import { useAuthStore } from "./store/auth.store";
 
 export default function App() {
@@ -36,10 +50,13 @@ export default function App() {
   );
 
   useEffect(() => {
+
     void initialize();
+
   }, [initialize]);
 
   return (
+
     <BrowserRouter>
 
       <Routes>
@@ -94,6 +111,13 @@ export default function App() {
             <Route
               path="/workflows"
               element={<Workflows />}
+            />
+
+            {/* Visual Workflow Editor */}
+
+            <Route
+              path="/workflow-editor"
+              element={<WorkflowEditor />}
             />
 
             {/* Workflow Executions */}
@@ -177,5 +201,6 @@ export default function App() {
       </Routes>
 
     </BrowserRouter>
+
   );
 }
