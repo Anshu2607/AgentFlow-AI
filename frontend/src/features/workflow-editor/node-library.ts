@@ -43,6 +43,21 @@ export const nodeLibrary: EditorNodeDefinition[] = [
   // Webhook Trigger
 
   {
+    type: "schedule_trigger",
+    label: "Schedule Trigger",
+    description: "Execute workflows automatically using cron schedules.",
+    category: "trigger",
+    icon: Clock3,
+    color: "#f59e0b",
+    defaultConfig: {
+      cronExpression: "0 9 * * *",
+      timezone: "UTC",
+      input: {},
+    },
+    hasInput: false,
+    hasOutput: true,
+  },
+  {
     type: "webhook_trigger",
 
     label: "Webhook Trigger",

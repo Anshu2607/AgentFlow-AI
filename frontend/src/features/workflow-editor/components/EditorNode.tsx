@@ -44,13 +44,17 @@ const methodColors: Record<string, string> = {
 };
 
 const getHostname = (value: unknown): string => {
+
   if (typeof value !== "string" || !value.trim()) {
     return "Configure request URL";
   }
 
   try {
+
     return new URL(value).hostname;
+
   } catch {
+
     return "Invalid URL";
   }
 };
@@ -60,6 +64,7 @@ function HttpRequestSummary({
 }: {
   config: Record<string, unknown>;
 }) {
+
   const method = String(config.method ?? "GET");
 
   const hostname = getHostname(config.url);
@@ -191,7 +196,9 @@ export default function EditorNode({
     : Position.Bottom;
 
   useEffect(() => {
+
     updateNodeInternals(id);
+
   }, [
     id,
     layoutDirection,
@@ -226,10 +233,18 @@ export default function EditorNode({
   };
 
   const configSummary = (): string => {
+
     switch (data.nodeType) {
 
       case "manual_trigger":
         return "Manual execution";
+
+      case "schedule_trigger":
+        return `${String(
+          data.config.cronExpression ?? "0 9 * * *"
+        )} | ${String(
+          data.config.timezone ?? "UTC"
+        )}`;
 
       case "webhook_trigger":
         return data.config.authentication === "hmac_sha256"

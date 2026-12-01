@@ -15,6 +15,7 @@ import generationRoutes from "./routes/generation.routes.js";
 import credentialRoutes from "./routes/credential.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 import webhookPublicRoutes from "./routes/webhook-public.routes.js";
+import scheduleRoutes from "./routes/schedule.routes.js";
 
 import {
   validateEncryptionConfiguration,
@@ -44,7 +45,6 @@ app.use(
 
 // Public webhook routes.
 //
-// IMPORTANT:
 // Mount before express.json() to preserve
 // the original raw webhook payload.
 
@@ -70,7 +70,7 @@ app.use(
 
 app.use(cookieParser());
 
-// Request logging for standard API routes.
+// Request logging.
 
 app.use(
   morgan(
@@ -136,6 +136,13 @@ app.use(
 app.use(
   "/api/webhooks",
   webhookRoutes
+);
+
+// Protected schedule management routes.
+
+app.use(
+  "/api/schedules",
+  scheduleRoutes
 );
 
 // Global error handling.

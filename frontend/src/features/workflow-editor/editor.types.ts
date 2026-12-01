@@ -8,6 +8,7 @@ import type {
 export type EditorNodeType =
   | "manual_trigger"
   | "webhook_trigger"
+  | "schedule_trigger"
   | "ai_agent"
   | "http_request"
   | "condition"
@@ -110,3 +111,10 @@ export type EditorSaveStatus =
   | "saving"
   | "saved"
   | "error";
+
+export interface ScheduleTriggerConfig {
+  cronExpression: string;
+  timezone: string;
+  input: Record<string, unknown>;
+}
+

@@ -14,6 +14,7 @@ import {
 import {
   manualTriggerHandler,
   webhookTriggerHandler,
+  scheduleTriggerHandler,
 } from "./handlers/trigger.handler.js";
 
 import {
@@ -58,6 +59,11 @@ export const registerNodeHandlers = (): void => {
     {
       type: NodeType.WEBHOOK_TRIGGER,
       handler: webhookTriggerHandler,
+    },
+
+    {
+      type: NodeType.SCHEDULE_TRIGGER,
+      handler: scheduleTriggerHandler,
     },
 
     {

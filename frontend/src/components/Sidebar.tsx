@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 
 import {
+  Clock3,
   BrainCircuit,
   LayoutDashboard,
   Workflow,
@@ -48,6 +49,11 @@ const navigation = [
     icon: Activity,
   },
 
+  {
+    label: "Schedules",
+    path: "/schedules",
+    icon: Clock3,
+  },
   {
     label: "Webhooks",
     path: "/webhooks",

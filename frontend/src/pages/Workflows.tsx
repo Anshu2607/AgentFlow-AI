@@ -684,11 +684,16 @@ export default function Workflows() {
 
                   {/* Scheduled Workflow */}
 
-                  {isScheduleWorkflow && isActive && (
-                    <span className="inline-flex items-center gap-2 rounded-lg border border-orange-500/15 bg-orange-500/5 px-3 py-2 text-xs text-orange-400">
+                  {isScheduleWorkflow && !isArchived && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => navigate("/schedules")}
+                      className="flex items-center gap-2 rounded-lg border border-orange-500/20 bg-orange-500/10 px-3 py-2 text-xs font-medium text-orange-400 transition-colors hover:bg-orange-500/20 disabled:opacity-50"
+                    >
                       <Clock3 size={14} />
-                      Scheduling
-                    </span>
+                      Manage Schedule
+                    </button>
                   )}
 
                   {/* Activate / Deactivate */}
@@ -848,3 +853,4 @@ export default function Workflows() {
     </div>
   );
 }
+

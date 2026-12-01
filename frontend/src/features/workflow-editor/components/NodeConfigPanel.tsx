@@ -1,3 +1,4 @@
+import ScheduleTriggerConfig from "./ScheduleTriggerConfig";
 import {
   useState,
   type ReactNode,
@@ -455,6 +456,37 @@ export default function NodeConfigPanel({
         case "manual_trigger":
           return {};
 
+      case "schedule_trigger": {
+        const rawInput = config.input ?? {};
+
+        const parsedInput =
+          typeof rawInput === "string"
+            ? JSON.parse(rawInput)
+            : rawInput;
+
+        if (
+          typeof parsedInput !== "object" ||
+          parsedInput === null ||
+          Array.isArray(parsedInput)
+        ) {
+          throw new Error("Scheduled input must be a JSON object.");
+        }
+
+        return {
+          cronExpression: getConfigString(
+            "cronExpression",
+            "0 9 * * *"
+          ).trim(),
+
+          timezone: getConfigString(
+            "timezone",
+            "UTC"
+          ).trim(),
+
+          input: parsedInput,
+        };
+      }
+
         case "webhook_trigger":
           return {
             authentication: getConfigString(
@@ -864,7 +896,43 @@ export default function NodeConfigPanel({
 
         {/* Webhook Trigger */}
 
-        {nodeType === "webhook_trigger" && (
+                {nodeType === "schedule_trigger" && (
+          <ScheduleTriggerConfig
+            cronExpression={getConfigString(
+              "cronExpression",
+              "0 9 * * *"
+            )}
+            timezone={getConfigString(
+              "timezone",
+              "UTC"
+            )}
+            inputText={
+              typeof config.input === "string"
+                ? config.input
+                : JSON.stringify(config.input ?? {}, null, 2)
+            }
+            onCronExpressionChange={(value) =>
+              setConfig((previous) => ({
+                ...previous,
+                cronExpression: value,
+              }))
+            }
+            onTimezoneChange={(value) =>
+              setConfig((previous) => ({
+                ...previous,
+                timezone: value,
+              }))
+            }
+            onInputTextChange={(value) =>
+              setConfig((previous) => ({
+                ...previous,
+                input: value,
+              }))
+            }
+          />
+        )}
+
+{nodeType === "webhook_trigger" && (
 
           <div className="space-y-4">
 
@@ -1785,7 +1853,7 @@ export default function NodeConfigPanel({
               className="shrink-0"
             />
 
-            <span className="whitespace-pre-line break-words">
+            <span className="whitespace-pre-line wrap-break-word">
               {error}
             </span>
 
@@ -1869,3 +1937,5 @@ export default function NodeConfigPanel({
     </section>
   );
 }
+
+

@@ -21,7 +21,7 @@ interface ValidateWorkflowInput {
 
 const supportedTriggerTypes = new Set([
   "manual_trigger",
-  "webhook_trigger",
+  "webhook_trigger", "schedule_trigger",
 ]);
 
 // Detect cycles using Kahn's topological algorithm.

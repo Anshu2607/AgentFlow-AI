@@ -1,3 +1,4 @@
+import Schedules from "./pages/Schedules";
 import { useEffect } from "react";
 
 import {
@@ -129,6 +130,7 @@ export default function App() {
               path="/webhooks"
               element={<Webhooks />}
             />
+          <Route path="/schedules" element={<Schedules />} />
 
             {/* External Integrations */}
 

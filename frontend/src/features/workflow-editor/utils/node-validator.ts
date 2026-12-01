@@ -600,6 +600,18 @@ export const validateEditorNode = (
 
     // HTTP Request.
 
+    case "schedule_trigger": {
+
+      const webhookErrors =
+        validateScheduleTriggerConfig(config);
+
+      webhookErrors.forEach(addError);
+
+      break;
+    }
+
+    // HTTP Request.
+
     case "http_request": {
 
       const httpErrors =
@@ -881,3 +893,116 @@ export const validateAllEditorNodes = (
     (node) => validateEditorNode(node)
   );
 };
+
+export const validateScheduleTriggerConfig = (
+  config: Record<string, unknown>
+): string[] => {
+
+  const errors: string[] = [];
+
+  const allowedKeys = new Set([
+    "cronExpression",
+    "timezone",
+    "input",
+  ]);
+
+  for (const key of Object.keys(config)) {
+    if (!allowedKeys.has(key)) {
+      errors.push(`Unsupported schedule configuration: ${key}`);
+    }
+  }
+
+  const cronExpression =
+    config.cronExpression === undefined
+      ? "0 9 * * *"
+      : config.cronExpression;
+
+  const timezone =
+    config.timezone === undefined
+      ? "UTC"
+      : config.timezone;
+
+  const input =
+    config.input === undefined
+      ? {}
+      : config.input;
+
+  // Validate basic cron expression structure.
+
+  if (typeof cronExpression !== "string") {
+
+    errors.push("Cron expression must be a string.");
+
+  } else {
+
+    const expression = cronExpression.trim();
+
+    if (!expression || expression.length > 100) {
+
+      errors.push(
+        "Cron expression must contain between 1 and 100 characters."
+      );
+
+    } else if (expression.split(/\s+/).length !== 5) {
+
+      errors.push(
+        "Cron expression must contain exactly five fields."
+      );
+    }
+  }
+
+  // Validate timezone.
+
+  if (
+    typeof timezone !== "string" ||
+    !timezone.trim() ||
+    timezone.length > 100
+  ) {
+
+    errors.push("A valid timezone is required.");
+
+  } else {
+
+    try {
+
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone.trim(),
+      }).format(new Date());
+
+    } catch {
+
+      errors.push(
+        "Invalid or unsupported timezone."
+      );
+    }
+  }
+
+  // Validate scheduled JSON input.
+
+  if (
+    typeof input !== "object" ||
+    input === null ||
+    Array.isArray(input)
+  ) {
+
+    errors.push(
+      "Schedule input must be a JSON object."
+    );
+
+  } else {
+
+    try {
+
+      JSON.stringify(input);
+
+    } catch {
+
+      errors.push(
+        "Schedule input must be JSON serializable."
+      );
+    }
+  }
+
+  return errors;
+};
+

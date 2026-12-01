@@ -17,6 +17,10 @@ import {
   webhookTriggerConfigSchema,
 } from "../triggers/webhook/webhook.validator.js";
 
+import {
+  scheduleTriggerConfigSchema,
+} from "../triggers/schedule/schedule.validator.js";
+
 // Safe property path validation.
 
 const safePath = z.string()
@@ -195,6 +199,11 @@ const configSchemas =
     [
       NodeType.WEBHOOK_TRIGGER,
       webhookTriggerConfigSchema,
+    ],
+
+    [
+      NodeType.SCHEDULE_TRIGGER,
+      scheduleTriggerConfigSchema,
     ],
 
     [

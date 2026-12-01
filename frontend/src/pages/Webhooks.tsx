@@ -717,7 +717,7 @@ export default function Webhooks() {
                     </p>
 
                     {webhook.description && (
-                      <p className="mt-2 break-words text-xs leading-relaxed text-zinc-400">
+                      <p className="mt-2 wrap-break-word text-xs leading-relaxed text-zinc-400">
                         {webhook.description}
                       </p>
                     )}
@@ -1348,7 +1348,7 @@ export default function Webhooks() {
 
               {secretResult.webhook.authentication ===
                 "hmac_sha256" && (
-                  <p className="mt-2 break-words text-xs leading-relaxed text-zinc-500">
+                  <p className="mt-2 wrap-break-word text-xs leading-relaxed text-zinc-500">
                     Sign timestamp.eventId.rawBody with
                     HMAC SHA-256 using the webhook secret.
                     Prefix the hexadecimal signature with
