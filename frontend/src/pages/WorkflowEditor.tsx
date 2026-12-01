@@ -547,7 +547,7 @@ function WorkflowEditorCanvas({
       }
 
       if (
-        type === "manual_trigger" &&
+        type.endsWith("_trigger") &&
         nodes.some((node) =>
           node.data.nodeType.endsWith("_trigger")
         )

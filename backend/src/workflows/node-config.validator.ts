@@ -9,6 +9,16 @@ import {
   aiAgentConfigSchema,
 } from "../validators/ai-agent.validator.js";
 
+import {
+  httpRequestConfigSchema,
+} from "../integrations/providers/http/http.validator.js";
+
+import {
+  webhookTriggerConfigSchema,
+} from "../triggers/webhook/webhook.validator.js";
+
+// Safe property path validation.
+
 const safePath = z.string()
   .max(200)
   .refine(
@@ -21,8 +31,12 @@ const safePath = z.string()
     "Unsafe property path"
   );
 
+// Manual Trigger configuration.
+
 const manualTriggerSchema =
   z.object({}).strict();
+
+// Transform configuration.
 
 const transformSchema = z.object({
 
@@ -55,6 +69,7 @@ const transformSchema = z.object({
     config.operation === "pick" &&
     !config.fields?.length
   ) {
+
     ctx.addIssue({
       code: "custom",
       path: ["fields"],
@@ -67,6 +82,7 @@ const transformSchema = z.object({
     config.operation === "merge" &&
     !config.values
   ) {
+
     ctx.addIssue({
       code: "custom",
       path: ["values"],
@@ -75,6 +91,8 @@ const transformSchema = z.object({
     });
   }
 });
+
+// Condition configuration.
 
 const conditionSchema = z.object({
 
@@ -109,6 +127,7 @@ const conditionSchema = z.object({
     ) &&
     config.value === undefined
   ) {
+
     ctx.addIssue({
       code: "custom",
       path: ["value"],
@@ -133,6 +152,7 @@ const conditionSchema = z.object({
       !Number.isFinite(config.value)
     )
   ) {
+
     ctx.addIssue({
       code: "custom",
       path: ["value"],
@@ -141,6 +161,8 @@ const conditionSchema = z.object({
     });
   }
 });
+
+// Delay configuration.
 
 const delaySchema = z.object({
 
@@ -152,11 +174,15 @@ const delaySchema = z.object({
 
 }).strict();
 
+// Output configuration.
+
 const outputSchema = z.object({
 
   field: safePath.optional(),
 
 }).strict();
+
+// Register supported node configuration schemas.
 
 const configSchemas =
   new Map<NodeType, z.ZodType>([
@@ -164,6 +190,11 @@ const configSchemas =
     [
       NodeType.MANUAL_TRIGGER,
       manualTriggerSchema,
+    ],
+
+    [
+      NodeType.WEBHOOK_TRIGGER,
+      webhookTriggerConfigSchema,
     ],
 
     [
@@ -191,12 +222,21 @@ const configSchemas =
       aiAgentConfigSchema,
     ],
 
+    [
+      NodeType.HTTP_REQUEST,
+      httpRequestConfigSchema,
+    ],
+
   ]);
 
 export interface NodeConfigValidationResult {
+
   valid: boolean;
+
   errors: string[];
 }
+
+// Validate an individual workflow node.
 
 export const validateNodeConfiguration = (
   node: WorkflowNode
@@ -208,6 +248,7 @@ export const validateNodeConfiguration = (
   if (!schema) {
 
     return {
+
       valid: false,
 
       errors: [
@@ -222,7 +263,9 @@ export const validateNodeConfiguration = (
   if (result.success) {
 
     return {
+
       valid: true,
+
       errors: [],
     };
   }
@@ -235,10 +278,14 @@ export const validateNodeConfiguration = (
   );
 
   return {
+
     valid: false,
+
     errors,
   };
 };
+
+// Validate every node in a workflow.
 
 export const validateAllNodeConfigurations = (
   nodes: WorkflowNode[]
@@ -255,7 +302,9 @@ export const validateAllNodeConfigurations = (
   }
 
   return {
+
     valid: errors.length === 0,
+
     errors,
   };
 };

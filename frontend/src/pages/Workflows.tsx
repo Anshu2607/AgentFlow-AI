@@ -20,6 +20,9 @@ import {
   AlertCircle,
   Sparkles,
   LayoutDashboard,
+  Webhook,
+  Zap,
+  Clock3,
 } from "lucide-react";
 
 import { workflowService } from "../services/workflow.service";
@@ -447,6 +450,24 @@ export default function Workflows() {
             const isActive = workflow.status === "active";
             const isArchived = workflow.status === "archived";
 
+            const triggerNodes = workflow.nodes.filter(
+              (node) => String(node.type).endsWith("_trigger")
+            );
+
+            const triggerType =
+              triggerNodes.length === 1
+                ? triggerNodes[0].type
+                : undefined;
+
+            const isManualWorkflow =
+              triggerType === "manual_trigger";
+
+            const isWebhookWorkflow =
+              triggerType === "webhook_trigger";
+
+            const isScheduleWorkflow =
+              triggerType === "schedule_trigger";
+
             const containsAI = workflow.nodes.some(
               (node) => node.type === "ai_agent"
             );
@@ -542,6 +563,40 @@ export default function Workflows() {
                   </div>
                 )}
 
+                {/* Workflow Trigger Indicator */}
+
+                <div className="mt-4 flex flex-wrap gap-2">
+
+                  {isManualWorkflow && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-500/15 bg-blue-500/10 px-2 py-1 text-[11px] text-blue-400">
+                      <Zap size={12} />
+                      Manual Trigger
+                    </span>
+                  )}
+
+                  {isWebhookWorkflow && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-teal-500/15 bg-teal-500/10 px-2 py-1 text-[11px] text-teal-400">
+                      <Webhook size={12} />
+                      Webhook Trigger
+                    </span>
+                  )}
+
+                  {isScheduleWorkflow && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-orange-500/15 bg-orange-500/10 px-2 py-1 text-[11px] text-orange-400">
+                      <Clock3 size={12} />
+                      Schedule Trigger
+                    </span>
+                  )}
+
+                  {!triggerType && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/15 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-400">
+                      <AlertCircle size={12} />
+                      Invalid or Missing Trigger
+                    </span>
+                  )}
+
+                </div>
+
                 {/* Workflow Tags */}
 
                 <div className="mt-4 flex min-h-7 flex-wrap gap-2">
@@ -597,9 +652,9 @@ export default function Workflows() {
 
                 <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-4">
 
-                  {/* Run Workflow */}
+                  {/* Run Manual Workflow */}
 
-                  {isActive && (
+                  {isActive && isManualWorkflow && (
                     <button
                       type="button"
                       disabled={busyId !== null}
@@ -611,6 +666,29 @@ export default function Workflows() {
                       <Play size={14} />
                       Run
                     </button>
+                  )}
+
+                  {/* Manage Webhook */}
+
+                  {isWebhookWorkflow && !isArchived && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => navigate("/webhooks")}
+                      className="flex items-center gap-2 rounded-lg border border-teal-500/20 bg-teal-500/10 px-3 py-2 text-xs font-medium text-teal-400 transition-colors hover:bg-teal-500/20 disabled:opacity-50"
+                    >
+                      <Webhook size={14} />
+                      Manage Webhook
+                    </button>
+                  )}
+
+                  {/* Scheduled Workflow */}
+
+                  {isScheduleWorkflow && isActive && (
+                    <span className="inline-flex items-center gap-2 rounded-lg border border-orange-500/15 bg-orange-500/5 px-3 py-2 text-xs text-orange-400">
+                      <Clock3 size={14} />
+                      Scheduling
+                    </span>
                   )}
 
                   {/* Activate / Deactivate */}
@@ -729,7 +807,14 @@ export default function Workflows() {
 
       {/* Execution Modal */}
 
-      {runningWorkflow && (
+      {runningWorkflow &&
+        runningWorkflow.status === "active" &&
+        runningWorkflow.nodes.filter(
+          (node) => String(node.type).endsWith("_trigger")
+        ).length === 1 &&
+        runningWorkflow.nodes.some(
+          (node) => node.type === "manual_trigger"
+        ) && (
         <RunWorkflowModal
           workflow={runningWorkflow}
           onClose={() => setRunningWorkflow(null)}

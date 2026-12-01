@@ -38,17 +38,47 @@ const transformOperations = [
   "count",
 ];
 
+const httpMethods = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+];
+
+const webhookAuthenticationMethods = [
+  "secret_token",
+  "hmac_sha256",
+];
+
 const blockedProperties = [
   "__proto__",
   "prototype",
   "constructor",
 ];
 
-// Check whether a value is a JSON object.
+const blockedHttpHeaders = new Set([
+  "host",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "proxy-authorization",
+  "proxy-connection",
+  "upgrade",
+  "te",
+  "trailer",
+  "authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "accept-encoding",
+  "forwarded",
+]);
 
 const isObject = (
   value: unknown
 ): value is Record<string, unknown> => {
+
   return (
     typeof value === "object" &&
     value !== null &&
@@ -56,13 +86,12 @@ const isObject = (
   );
 };
 
-// Validate string length.
-
 const isValidString = (
   value: unknown,
   min: number,
   max: number
 ): boolean => {
+
   return (
     typeof value === "string" &&
     value.trim().length >= min &&
@@ -70,12 +99,11 @@ const isValidString = (
   );
 };
 
-// Validate property paths.
-
 const isValidPath = (
   value: unknown,
   required = false
 ): boolean => {
+
   if (value === undefined) {
     return !required;
   }
@@ -100,17 +128,378 @@ const isValidPath = (
   );
 };
 
-// Validate one workflow node.
+// Webhook configuration validator.
+
+export const validateWebhookTriggerConfig = (
+  config: Record<string, unknown>
+): string[] => {
+
+  const errors: string[] = [];
+
+  const allowedKeys = [
+    "authentication",
+    "responseMode",
+  ];
+
+  const unexpectedKeys = Object.keys(
+    config
+  ).filter(
+    (key) => !allowedKeys.includes(key)
+  );
+
+  if (unexpectedKeys.length > 0) {
+
+    errors.push(
+      `Unsupported webhook configuration fields: ${unexpectedKeys.join(", ")}.`
+    );
+  }
+
+  const authentication =
+    config.authentication === undefined
+      ? "secret_token"
+      : config.authentication;
+
+  if (
+    typeof authentication !== "string" ||
+    !webhookAuthenticationMethods.includes(
+      authentication
+    )
+  ) {
+
+    errors.push(
+      "Authentication must be Secret Token or HMAC SHA-256."
+    );
+  }
+
+  const responseMode =
+    config.responseMode === undefined
+      ? "accepted"
+      : config.responseMode;
+
+  if (responseMode !== "accepted") {
+
+    errors.push(
+      "Unsupported webhook response mode."
+    );
+  }
+
+  return errors;
+};
+
+// Shared HTTP configuration validator.
+
+export const validateHttpRequestConfig = (
+  config: Record<string, unknown>
+): string[] => {
+
+  const errors: string[] = [];
+
+  const allowedKeys = [
+    "method",
+    "url",
+    "headers",
+    "body",
+    "useInputAsBody",
+    "credentialId",
+    "timeoutMs",
+    "responseType",
+    "failOnHttpError",
+  ];
+
+  const unexpectedKeys = Object.keys(
+    config
+  ).filter(
+    (key) => !allowedKeys.includes(key)
+  );
+
+  if (unexpectedKeys.length > 0) {
+
+    errors.push(
+      `Unsupported HTTP configuration fields: ${unexpectedKeys.join(", ")}.`
+    );
+  }
+
+  // Validate HTTP method.
+
+  const method =
+    config.method === undefined
+      ? "GET"
+      : config.method;
+
+  if (
+    typeof method !== "string" ||
+    !httpMethods.includes(method)
+  ) {
+
+    errors.push("Invalid HTTP method.");
+  }
+
+  // Validate HTTPS URL.
+
+  if (
+    typeof config.url !== "string" ||
+    !config.url.trim() ||
+    config.url.trim().length > 2048
+  ) {
+
+    errors.push(
+      "Enter a valid request URL of up to 2048 characters."
+    );
+
+  } else {
+
+    try {
+
+      const url = new URL(
+        config.url.trim()
+      );
+
+      if (
+        url.protocol !== "https:" ||
+        url.username ||
+        url.password ||
+        url.hash ||
+        (url.port && url.port !== "443")
+      ) {
+
+        errors.push(
+          "Only HTTPS URLs without embedded credentials, fragments or non-standard ports are allowed."
+        );
+      }
+
+    } catch {
+
+      errors.push(
+        "Invalid request URL."
+      );
+    }
+  }
+
+  // Validate request headers.
+
+  const headers =
+    config.headers === undefined
+      ? {}
+      : config.headers;
+
+  if (!isObject(headers)) {
+
+    errors.push(
+      "Request headers must be a JSON object."
+    );
+
+  } else {
+
+    const entries = Object.entries(headers);
+
+    if (entries.length > 30) {
+
+      errors.push(
+        "Maximum 30 request headers are allowed."
+      );
+    }
+
+    const normalizedNames =
+      new Set<string>();
+
+    for (const [name, value] of entries) {
+
+      const normalized =
+        name.toLowerCase();
+
+      if (
+        !name ||
+        name.length > 100 ||
+        !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name)
+      ) {
+
+        errors.push(
+          "Invalid HTTP header name."
+        );
+      }
+
+      if (
+        blockedHttpHeaders.has(normalized) ||
+        normalized.startsWith("x-forwarded-") ||
+        blockedProperties.includes(normalized)
+      ) {
+
+        errors.push(
+          `Header "${name}" is not allowed.`
+        );
+      }
+
+      if (normalizedNames.has(normalized)) {
+
+        errors.push(
+          "Duplicate header names are not allowed."
+        );
+      }
+
+      normalizedNames.add(normalized);
+
+      if (
+        typeof value !== "string" ||
+        value.length > 4096 ||
+        /[\x00-\x1F\x7F]/.test(value)
+      ) {
+
+        errors.push(
+          `Invalid value for header "${name}".`
+        );
+      }
+    }
+  }
+
+  // Validate credential reference.
+
+  if (
+    config.credentialId !== undefined &&
+    (
+      typeof config.credentialId !== "string" ||
+      !/^[a-fA-F0-9]{24}$/.test(
+        config.credentialId
+      )
+    )
+  ) {
+
+    errors.push(
+      "Credential ID must be a valid 24-character MongoDB ID."
+    );
+  }
+
+  // Validate timeout.
+
+  const timeout =
+    config.timeoutMs === undefined
+      ? 10000
+      : config.timeoutMs;
+
+  if (
+    typeof timeout !== "number" ||
+    !Number.isInteger(timeout) ||
+    timeout < 1000 ||
+    timeout > 30000
+  ) {
+
+    errors.push(
+      "Timeout must be an integer between 1000 and 30000 milliseconds."
+    );
+  }
+
+  // Validate response type.
+
+  const responseType =
+    config.responseType === undefined
+      ? "json"
+      : config.responseType;
+
+  if (
+    responseType !== "json" &&
+    responseType !== "text"
+  ) {
+
+    errors.push(
+      "Response type must be JSON or text."
+    );
+  }
+
+  // Validate boolean options.
+
+  for (const key of [
+
+    "useInputAsBody",
+
+    "failOnHttpError",
+
+  ]) {
+
+    if (
+      config[key] !== undefined &&
+      typeof config[key] !== "boolean"
+    ) {
+
+      errors.push(
+        `${key} must be a boolean.`
+      );
+    }
+  }
+
+  const useInputAsBody =
+    config.useInputAsBody === true;
+
+  const hasBody =
+    config.body !== undefined;
+
+  if (
+    method === "GET" &&
+    (hasBody || useInputAsBody)
+  ) {
+
+    errors.push(
+      "GET requests cannot contain a request body."
+    );
+  }
+
+  if (hasBody && useInputAsBody) {
+
+    errors.push(
+      "Choose either a static JSON body or workflow input."
+    );
+  }
+
+  // Validate serialized body size.
+
+  if (hasBody) {
+
+    try {
+
+      const serialized =
+        JSON.stringify(config.body);
+
+      if (serialized === undefined) {
+
+        errors.push(
+          "Request body must be valid JSON."
+        );
+
+      } else if (
+        new TextEncoder().encode(serialized).length >
+        1024 * 1024
+      ) {
+
+        errors.push(
+          "Request body exceeds the 1 MB limit."
+        );
+      }
+
+    } catch {
+
+      errors.push(
+        "Request body must be JSON serializable."
+      );
+    }
+  }
+
+  return errors;
+};
+
+// Validate individual workflow node.
 
 export const validateEditorNode = (
   node: EditorFlowNode
 ): EditorValidationIssue[] => {
+
   const errors: EditorValidationIssue[] = [];
 
   const addError = (message: string) => {
+
     errors.push({
+
       severity: "error",
+
       nodeId: node.id,
+
       message: `${node.data.label}: ${message}`,
     });
   };
@@ -122,9 +511,8 @@ export const validateEditorNode = (
     config,
   } = node.data;
 
-  // General node validation.
-
   if (!isValidString(label, 1, 100)) {
+
     addError(
       "Node label must contain 1–100 characters."
     );
@@ -135,12 +523,14 @@ export const validateEditorNode = (
     description !== null &&
     !isValidString(description, 0, 500)
   ) {
+
     addError(
       "Description must not exceed 500 characters."
     );
   }
 
   if (!isEditorNodeType(nodeType)) {
+
     addError(
       `Unsupported node type: ${nodeType}.`
     );
@@ -152,10 +542,14 @@ export const validateEditorNode = (
     !Number.isFinite(node.position.x) ||
     !Number.isFinite(node.position.y)
   ) {
-    addError("Invalid node position.");
+
+    addError(
+      "Invalid node position."
+    );
   }
 
   if (!isObject(config)) {
+
     addError(
       "Node configuration must be a JSON object."
     );
@@ -163,16 +557,18 @@ export const validateEditorNode = (
     return errors;
   }
 
-  // Reject unexpected configuration fields.
-
   const validateAllowedKeys = (
     allowedKeys: string[]
   ) => {
-    const unexpected = Object.keys(config).filter(
+
+    const unexpected = Object.keys(
+      config
+    ).filter(
       (key) => !allowedKeys.includes(key)
     );
 
     if (unexpected.length > 0) {
+
       addError(
         `Unsupported configuration fields: ${unexpected.join(", ")}.`
       );
@@ -181,16 +577,43 @@ export const validateEditorNode = (
 
   switch (nodeType) {
 
-    // Manual Trigger
+    // Manual Trigger.
 
     case "manual_trigger": {
+
       validateAllowedKeys([]);
+
       break;
     }
 
-    // AI Agent
+    // Webhook Trigger.
+
+    case "webhook_trigger": {
+
+      const webhookErrors =
+        validateWebhookTriggerConfig(config);
+
+      webhookErrors.forEach(addError);
+
+      break;
+    }
+
+    // HTTP Request.
+
+    case "http_request": {
+
+      const httpErrors =
+        validateHttpRequestConfig(config);
+
+      httpErrors.forEach(addError);
+
+      break;
+    }
+
+    // AI Agent.
 
     case "ai_agent": {
+
       validateAllowedKeys([
         "systemPrompt",
         "instruction",
@@ -206,6 +629,7 @@ export const validateEditorNode = (
           4000
         )
       ) {
+
         addError(
           "System prompt must contain 10–4000 characters."
         );
@@ -218,6 +642,7 @@ export const validateEditorNode = (
           4000
         )
       ) {
+
         addError(
           "Instruction must contain 5–4000 characters."
         );
@@ -230,14 +655,14 @@ export const validateEditorNode = (
         outputFormat !== "text" &&
         outputFormat !== "json"
       ) {
+
         addError(
           "Output format must be text or json."
         );
       }
 
-      if (
-        !isValidPath(config.inputField)
-      ) {
+      if (!isValidPath(config.inputField)) {
+
         addError(
           "Invalid AI agent input field path."
         );
@@ -247,6 +672,7 @@ export const validateEditorNode = (
         config.includeMetadata !== undefined &&
         typeof config.includeMetadata !== "boolean"
       ) {
+
         addError(
           "Include metadata must be a boolean."
         );
@@ -255,9 +681,10 @@ export const validateEditorNode = (
       break;
     }
 
-    // Condition
+    // Condition.
 
     case "condition": {
+
       validateAllowedKeys([
         "field",
         "operator",
@@ -270,6 +697,7 @@ export const validateEditorNode = (
         typeof operator !== "string" ||
         !conditionOperators.includes(operator)
       ) {
+
         addError(
           "Invalid comparison operator."
         );
@@ -278,6 +706,7 @@ export const validateEditorNode = (
       }
 
       if (!isValidPath(config.field)) {
+
         addError(
           "Invalid condition field path."
         );
@@ -291,6 +720,7 @@ export const validateEditorNode = (
         requiresValue &&
         config.value === undefined
       ) {
+
         addError(
           "A comparison value is required."
         );
@@ -303,6 +733,7 @@ export const validateEditorNode = (
           !Number.isFinite(config.value)
         )
       ) {
+
         addError(
           "Numeric operators require a finite numeric value."
         );
@@ -311,9 +742,10 @@ export const validateEditorNode = (
       break;
     }
 
-    // Transform
+    // Transform.
 
     case "transform": {
+
       validateAllowedKeys([
         "operation",
         "field",
@@ -328,6 +760,7 @@ export const validateEditorNode = (
         typeof operation !== "string" ||
         !transformOperations.includes(operation)
       ) {
+
         addError(
           "Invalid transform operation."
         );
@@ -336,14 +769,25 @@ export const validateEditorNode = (
       }
 
       if (operation === "pick") {
+
         if (
           !Array.isArray(config.fields) ||
           config.fields.length === 0
         ) {
+
           addError(
             "Pick operation requires at least one field."
           );
+
         } else {
+
+          if (config.fields.length > 100) {
+
+            addError(
+              "Maximum 100 fields are allowed."
+            );
+          }
+
           const invalidFields =
             config.fields.filter(
               (field) =>
@@ -351,6 +795,7 @@ export const validateEditorNode = (
             );
 
           if (invalidFields.length > 0) {
+
             addError(
               "Pick operation contains invalid field paths."
             );
@@ -359,7 +804,9 @@ export const validateEditorNode = (
       }
 
       if (operation === "merge") {
+
         if (!isObject(config.values)) {
+
           addError(
             "Merge operation requires a values object."
           );
@@ -367,6 +814,7 @@ export const validateEditorNode = (
       }
 
       if (!isValidPath(config.field)) {
+
         addError(
           "Invalid transform field path."
         );
@@ -375,9 +823,10 @@ export const validateEditorNode = (
       break;
     }
 
-    // Delay
+    // Delay.
 
     case "delay": {
+
       validateAllowedKeys([
         "durationMs",
       ]);
@@ -391,6 +840,7 @@ export const validateEditorNode = (
         duration < 0 ||
         duration > 30000
       ) {
+
         addError(
           "Delay duration must be an integer between 0 and 30000 milliseconds."
         );
@@ -399,14 +849,16 @@ export const validateEditorNode = (
       break;
     }
 
-    // Output
+    // Output.
 
     case "output": {
+
       validateAllowedKeys([
         "field",
       ]);
 
       if (!isValidPath(config.field)) {
+
         addError(
           "Invalid output field path."
         );
@@ -419,11 +871,12 @@ export const validateEditorNode = (
   return errors;
 };
 
-// Validate every node in the workflow.
+// Validate all workflow nodes.
 
 export const validateAllEditorNodes = (
   nodes: EditorFlowNode[]
 ): EditorValidationIssue[] => {
+
   return nodes.flatMap(
     (node) => validateEditorNode(node)
   );

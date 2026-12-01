@@ -10,33 +10,26 @@ import {
 // Layouts
 
 import DashboardLayout from "./layouts/DashboardLayout";
-
 import AuthLayout from "./layouts/AuthLayout";
 
 // Route Protection
 
 import ProtectedRoute from "./components/ProtectedRoute";
-
 import PublicRoute from "./components/PublicRoute";
 
 // Authentication Pages
 
 import Login from "./pages/Login";
-
 import Register from "./pages/Register";
 
 // Application Pages
 
 import Dashboard from "./pages/Dashboard";
-
 import Workflows from "./pages/Workflows";
-
 import Executions from "./pages/Executions";
-
 import AIGenerator from "./pages/AIGenerator";
-
 import WorkflowEditor from "./pages/WorkflowEditor";
-
+import Webhooks from "./pages/Webhooks";
 import ComingSoon from "./pages/ComingSoon";
 
 // Authentication Store
@@ -44,19 +37,15 @@ import ComingSoon from "./pages/ComingSoon";
 import { useAuthStore } from "./store/auth.store";
 
 export default function App() {
-
   const initialize = useAuthStore(
     (state) => state.initialize
   );
 
   useEffect(() => {
-
     void initialize();
-
   }, [initialize]);
 
   return (
-
     <BrowserRouter>
 
       <Routes>
@@ -134,6 +123,13 @@ export default function App() {
               element={<AIGenerator />}
             />
 
+            {/* Webhook Management */}
+
+            <Route
+              path="/webhooks"
+              element={<Webhooks />}
+            />
+
             {/* External Integrations */}
 
             <Route
@@ -201,6 +197,5 @@ export default function App() {
       </Routes>
 
     </BrowserRouter>
-
   );
 }

@@ -7,7 +7,13 @@ import {
 } from "./node.registry.js";
 
 import {
+  registerIntegrations,
+  getRegisteredIntegrations,
+} from "../integrations/core/register-integrations.js";
+
+import {
   manualTriggerHandler,
+  webhookTriggerHandler,
 } from "./handlers/trigger.handler.js";
 
 import {
@@ -30,13 +36,28 @@ import {
   aiAgentHandler,
 } from "./handlers/ai-agent.handler.js";
 
+import {
+  httpRequestHandler,
+} from "./handlers/http-request.handler.js";
+
 export const registerNodeHandlers = (): void => {
+
+  // Initialize external integration providers.
+
+  registerIntegrations();
+
+  // Define supported workflow node handlers.
 
   const handlers = [
 
     {
       type: NodeType.MANUAL_TRIGGER,
       handler: manualTriggerHandler,
+    },
+
+    {
+      type: NodeType.WEBHOOK_TRIGGER,
+      handler: webhookTriggerHandler,
     },
 
     {
@@ -64,7 +85,14 @@ export const registerNodeHandlers = (): void => {
       handler: aiAgentHandler,
     },
 
+    {
+      type: NodeType.HTTP_REQUEST,
+      handler: httpRequestHandler,
+    },
+
   ];
+
+  // Register handlers without duplication.
 
   for (const { type, handler } of handlers) {
 
@@ -76,6 +104,13 @@ export const registerNodeHandlers = (): void => {
       );
     }
   }
+
+  // Display registered integrations.
+
+  console.log(
+    "Registered integration providers:",
+    getRegisteredIntegrations()
+  );
 
   console.log(
     "Registered node handlers:",

@@ -11,6 +11,8 @@ import {
 import {
   Workflow,
   AlertCircle,
+  ShieldCheck,
+  Globe,
 } from "lucide-react";
 
 import { getNodeDefinition } from "../node-library";
@@ -33,6 +35,117 @@ export type EditorFlowNode = Node<
   "editorNode"
 >;
 
+const methodColors: Record<string, string> = {
+  GET: "bg-emerald-500/10 text-emerald-400",
+  POST: "bg-blue-500/10 text-blue-400",
+  PUT: "bg-amber-500/10 text-amber-400",
+  PATCH: "bg-orange-500/10 text-orange-400",
+  DELETE: "bg-red-500/10 text-red-400",
+};
+
+const getHostname = (value: unknown): string => {
+  if (typeof value !== "string" || !value.trim()) {
+    return "Configure request URL";
+  }
+
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return "Invalid URL";
+  }
+};
+
+function HttpRequestSummary({
+  config,
+}: {
+  config: Record<string, unknown>;
+}) {
+  const method = String(config.method ?? "GET");
+
+  const hostname = getHostname(config.url);
+
+  const hasCredential =
+    typeof config.credentialId === "string" &&
+    config.credentialId.length > 0;
+
+  return (
+    <div className="space-y-2.5">
+
+      <div className="flex items-center gap-2">
+
+        <span
+          className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${
+            methodColors[method] ??
+            "bg-zinc-800 text-zinc-400"
+          }`}
+        >
+          {method}
+        </span>
+
+        <span
+          className="min-w-0 truncate text-[10px] text-zinc-300"
+          title={hostname}
+        >
+          {hostname}
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Authentication
+        </span>
+
+        <span className="flex items-center gap-1 text-zinc-300">
+
+          {hasCredential ? (
+            <>
+              <ShieldCheck
+                size={12}
+                className="text-emerald-400"
+              />
+              Credential
+            </>
+          ) : (
+            <>
+              <Globe size={12} />
+              None
+            </>
+          )}
+
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Timeout
+        </span>
+
+        <span className="text-zinc-300">
+          {String(config.timeoutMs ?? 10000)} ms
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Response
+        </span>
+
+        <span className="uppercase text-zinc-300">
+          {String(config.responseType ?? "json")}
+        </span>
+
+      </div>
+
+    </div>
+  );
+}
+
 export default function EditorNode({
   id,
   data,
@@ -48,6 +161,7 @@ export default function EditorNode({
   );
 
   const Icon = definition?.icon ?? Workflow;
+
   const color = definition?.color ?? "#a1a1aa";
 
   const isTrigger =
@@ -59,7 +173,8 @@ export default function EditorNode({
   const isCondition =
     data.nodeType === "condition";
 
-  // Determine current layout direction.
+  const isHttpRequest =
+    data.nodeType === "http_request";
 
   const layoutDirection =
     data.layoutDirection ?? "TB";
@@ -75,9 +190,6 @@ export default function EditorNode({
     ? Position.Right
     : Position.Bottom;
 
-  // Recalculate connection handles when
-  // the layout direction changes.
-
   useEffect(() => {
     updateNodeInternals(id);
   }, [
@@ -92,8 +204,6 @@ export default function EditorNode({
     border: "2px solid #09090b",
     background: color,
   };
-
-  // Conditional branch positioning.
 
   const trueHandleStyle = {
     ...handleStyle,
@@ -115,17 +225,26 @@ export default function EditorNode({
     background: "#f87171",
   };
 
-  // Generate configuration summary.
-
   const configSummary = (): string => {
     switch (data.nodeType) {
+
       case "manual_trigger":
         return "Manual execution";
+
+      case "webhook_trigger":
+        return data.config.authentication === "hmac_sha256"
+          ? "HMAC SHA-256 authentication"
+          : "Secret Token authentication";
 
       case "ai_agent":
         return `Output: ${String(
           data.config.outputFormat ?? "text"
         )}`;
+
+      case "http_request":
+        return `${String(
+          data.config.method ?? "GET"
+        )} ${getHostname(data.config.url)}`;
 
       case "condition":
         return `${String(
@@ -169,8 +288,6 @@ export default function EditorNode({
           : undefined,
       }}
     >
-
-      {/* Incoming Connection Handle */}
 
       {!isTrigger && (
         <Handle
@@ -227,9 +344,19 @@ export default function EditorNode({
 
       <div className="border-t border-zinc-800 px-4 py-3">
 
-        <p className="truncate text-[11px] capitalize text-zinc-400">
-          {configSummary()}
-        </p>
+        {isHttpRequest ? (
+
+          <HttpRequestSummary
+            config={data.config}
+          />
+
+        ) : (
+
+          <p className="truncate text-[11px] capitalize text-zinc-400">
+            {configSummary()}
+          </p>
+
+        )}
 
         {data.description && (
           <p className="mt-1.5 line-clamp-2 text-[10px] leading-relaxed text-zinc-600">
@@ -239,7 +366,7 @@ export default function EditorNode({
 
       </div>
 
-      {/* Vertical Conditional Branch Labels */}
+      {/* Vertical Condition Labels */}
 
       {isCondition && !isHorizontal && (
         <div className="flex justify-between border-t border-zinc-800 px-8 py-3 text-[10px] font-semibold">
@@ -255,7 +382,7 @@ export default function EditorNode({
         </div>
       )}
 
-      {/* Horizontal Conditional Branch Labels */}
+      {/* Horizontal Condition Labels */}
 
       {isCondition && isHorizontal && (
         <>

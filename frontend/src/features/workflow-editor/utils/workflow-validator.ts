@@ -1,6 +1,4 @@
-import type {
-  Edge,
-} from "@xyflow/react";
+import type { Edge } from "@xyflow/react";
 
 import type {
   EditorFlowNode,
@@ -21,12 +19,18 @@ interface ValidateWorkflowInput {
   edges: Edge[];
 }
 
+const supportedTriggerTypes = new Set([
+  "manual_trigger",
+  "webhook_trigger",
+]);
+
 // Detect cycles using Kahn's topological algorithm.
 
 const containsCycle = (
   nodes: EditorFlowNode[],
   edges: Edge[]
 ): boolean => {
+
   const adjacency =
     new Map<string, string[]>();
 
@@ -34,11 +38,14 @@ const containsCycle = (
     new Map<string, number>();
 
   for (const node of nodes) {
+
     adjacency.set(node.id, []);
+
     inDegree.set(node.id, 0);
   }
 
   for (const edge of edges) {
+
     if (
       !adjacency.has(edge.source) ||
       !inDegree.has(edge.target)
@@ -59,7 +66,9 @@ const containsCycle = (
   const queue: string[] = [];
 
   for (const [nodeId, degree] of inDegree) {
+
     if (degree === 0) {
+
       queue.push(nodeId);
     }
   }
@@ -69,19 +78,23 @@ const containsCycle = (
   let cursor = 0;
 
   while (cursor < queue.length) {
+
     const current = queue[cursor++];
 
     processedNodes++;
 
     for (
-      const neighbor of adjacency.get(current) ?? []
+      const neighbor of
+      adjacency.get(current) ?? []
     ) {
+
       const degree =
         (inDegree.get(neighbor) ?? 0) - 1;
 
       inDegree.set(neighbor, degree);
 
       if (degree === 0) {
+
         queue.push(neighbor);
       }
     }
@@ -96,10 +109,12 @@ const getReachableNodes = (
   triggerId: string,
   edges: Edge[]
 ): Set<string> => {
+
   const adjacency =
     new Map<string, string[]>();
 
   for (const edge of edges) {
+
     const targets =
       adjacency.get(edge.source) ?? [];
 
@@ -116,6 +131,7 @@ const getReachableNodes = (
   const stack = [triggerId];
 
   while (stack.length > 0) {
+
     const current = stack.pop();
 
     if (
@@ -138,9 +154,11 @@ const getReachableNodes = (
 // Validate complete workflow.
 
 export const validateEditorWorkflow = ({
+
   name,
   nodes,
   edges,
+
 }: ValidateWorkflowInput): EditorValidationResult => {
 
   const errors: EditorValidationIssue[] = [];
@@ -152,8 +170,11 @@ export const validateEditorWorkflow = ({
     nodeId?: string,
     edgeId?: string
   ) => {
+
     errors.push({
+
       severity: "error",
+
       message,
 
       ...(nodeId ? { nodeId } : {}),
@@ -166,8 +187,11 @@ export const validateEditorWorkflow = ({
     message: string,
     nodeId?: string
   ) => {
+
     warnings.push({
+
       severity: "warning",
+
       message,
 
       ...(nodeId ? { nodeId } : {}),
@@ -180,6 +204,7 @@ export const validateEditorWorkflow = ({
     !name.trim() ||
     name.trim().length > 100
   ) {
+
     addError(
       "Workflow name must contain 1–100 characters."
     );
@@ -188,18 +213,21 @@ export const validateEditorWorkflow = ({
   // 2. Graph size validation.
 
   if (nodes.length === 0) {
+
     addError(
       "The workflow contains no nodes."
     );
   }
 
   if (nodes.length > 100) {
+
     addError(
       "A workflow cannot contain more than 100 nodes."
     );
   }
 
   if (edges.length > 300) {
+
     addError(
       "A workflow cannot contain more than 300 connections."
     );
@@ -210,13 +238,16 @@ export const validateEditorWorkflow = ({
   const nodeIds = new Set<string>();
 
   for (const node of nodes) {
+
     if (!node.id.trim()) {
+
       addError(
         "A node has an empty identifier."
       );
     }
 
     if (nodeIds.has(node.id)) {
+
       addError(
         `Duplicate node ID: ${node.id}.`,
         node.id
@@ -232,8 +263,7 @@ export const validateEditorWorkflow = ({
     )
   );
 
-  // 4. Validate unique edge IDs
-  // and connection endpoints.
+  // 4. Validate connection IDs and endpoints.
 
   const edgeIds = new Set<string>();
 
@@ -242,13 +272,16 @@ export const validateEditorWorkflow = ({
   const validEdges: Edge[] = [];
 
   for (const edge of edges) {
+
     if (!edge.id.trim()) {
+
       addError(
         "A connection has an empty identifier."
       );
     }
 
     if (edgeIds.has(edge.id)) {
+
       addError(
         `Duplicate connection ID: ${edge.id}.`,
         undefined,
@@ -263,6 +296,7 @@ export const validateEditorWorkflow = ({
     const target = nodeMap.get(edge.target);
 
     if (!source || !target) {
+
       addError(
         "Connection references a missing node.",
         undefined,
@@ -273,6 +307,7 @@ export const validateEditorWorkflow = ({
     }
 
     if (edge.source === edge.target) {
+
       addError(
         "A node cannot connect to itself.",
         edge.source,
@@ -288,6 +323,7 @@ export const validateEditorWorkflow = ({
     ]);
 
     if (connectionKeys.has(connectionKey)) {
+
       addError(
         "Duplicate connection detected.",
         undefined,
@@ -304,17 +340,21 @@ export const validateEditorWorkflow = ({
     if (
       source.data.nodeType === "condition"
     ) {
+
       if (
         edge.sourceHandle !== "true" &&
         edge.sourceHandle !== "false"
       ) {
+
         addError(
           "Condition connections must use a true or false branch.",
           source.id,
           edge.id
         );
       }
+
     } else if (edge.sourceHandle) {
+
       addError(
         "Invalid source handle on a standard node.",
         source.id,
@@ -323,6 +363,7 @@ export const validateEditorWorkflow = ({
     }
 
     if (edge.targetHandle) {
+
       addError(
         "Invalid target handle.",
         target.id,
@@ -339,17 +380,20 @@ export const validateEditorWorkflow = ({
   );
 
   if (triggers.length === 0) {
+
     addError(
-      "A manual trigger node is required."
+      "A Manual Trigger or Webhook Trigger is required."
     );
   }
 
   if (triggers.length > 1) {
+
     addError(
       "A workflow must contain exactly one trigger."
     );
 
     for (const trigger of triggers) {
+
       addError(
         "Multiple trigger nodes detected.",
         trigger.id
@@ -358,11 +402,15 @@ export const validateEditorWorkflow = ({
   }
 
   for (const trigger of triggers) {
+
     if (
-      trigger.data.nodeType !== "manual_trigger"
+      !supportedTriggerTypes.has(
+        trigger.data.nodeType
+      )
     ) {
+
       addError(
-        "Only manual triggers are currently supported.",
+        "Unsupported workflow trigger type.",
         trigger.id
       );
     }
@@ -376,6 +424,7 @@ export const validateEditorWorkflow = ({
   );
 
   if (outputs.length === 0) {
+
     addError(
       "At least one output node is required."
     );
@@ -384,6 +433,7 @@ export const validateEditorWorkflow = ({
   // 7. Validate incoming and outgoing edges.
 
   for (const node of nodes) {
+
     const incoming = validEdges.filter(
       (edge) => edge.target === node.id
     );
@@ -399,6 +449,7 @@ export const validateEditorWorkflow = ({
       node.data.nodeType === "output";
 
     if (isTrigger && incoming.length > 0) {
+
       addError(
         "Trigger nodes cannot have incoming connections.",
         node.id
@@ -406,6 +457,7 @@ export const validateEditorWorkflow = ({
     }
 
     if (!isTrigger && incoming.length === 0) {
+
       addError(
         `${node.data.label} has no incoming connection.`,
         node.id
@@ -413,6 +465,7 @@ export const validateEditorWorkflow = ({
     }
 
     if (isOutput && outgoing.length > 0) {
+
       addError(
         "Output nodes cannot have outgoing connections.",
         node.id
@@ -420,6 +473,7 @@ export const validateEditorWorkflow = ({
     }
 
     if (!isOutput && outgoing.length === 0) {
+
       addError(
         `${node.data.label} has no outgoing connection.`,
         node.id
@@ -431,6 +485,7 @@ export const validateEditorWorkflow = ({
     if (
       node.data.nodeType === "condition"
     ) {
+
       const trueBranches = outgoing.filter(
         (edge) =>
           edge.sourceHandle === "true"
@@ -442,6 +497,7 @@ export const validateEditorWorkflow = ({
       );
 
       if (outgoing.length !== 2) {
+
         addError(
           `${node.data.label} must have exactly two outgoing connections.`,
           node.id
@@ -449,6 +505,7 @@ export const validateEditorWorkflow = ({
       }
 
       if (trueBranches.length !== 1) {
+
         addError(
           `${node.data.label} requires exactly one true branch.`,
           node.id
@@ -456,6 +513,7 @@ export const validateEditorWorkflow = ({
       }
 
       if (falseBranches.length !== 1) {
+
         addError(
           `${node.data.label} requires exactly one false branch.`,
           node.id
@@ -467,6 +525,7 @@ export const validateEditorWorkflow = ({
   // 9. Detect circular dependencies.
 
   if (containsCycle(nodes, validEdges)) {
+
     addError(
       "Circular dependencies are not allowed."
     );
@@ -475,6 +534,7 @@ export const validateEditorWorkflow = ({
   // 10. Detect unreachable nodes.
 
   if (triggers.length === 1) {
+
     const reachableNodes =
       getReachableNodes(
         triggers[0].id,
@@ -482,7 +542,9 @@ export const validateEditorWorkflow = ({
       );
 
     for (const node of nodes) {
+
       if (!reachableNodes.has(node.id)) {
+
         addError(
           `${node.data.label} is not reachable from the trigger.`,
           node.id
@@ -491,7 +553,7 @@ export const validateEditorWorkflow = ({
     }
   }
 
-  // 11. Validate all node configurations.
+  // 11. Validate node configurations.
 
   errors.push(
     ...validateAllEditorNodes(nodes)
@@ -511,6 +573,7 @@ export const validateEditorWorkflow = ({
 
   const totalDelay = delayNodes.reduce(
     (total, node) => {
+
       const duration =
         node.data.config?.durationMs ?? 1000;
 
@@ -526,12 +589,14 @@ export const validateEditorWorkflow = ({
   );
 
   if (aiNodes.length > 1) {
+
     addWarning(
       "Multiple AI agents may exceed the current 60-second workflow execution timeout."
     );
   }
 
   if (totalDelay >= 60000) {
+
     addWarning(
       "Combined configured delays reach or exceed the workflow execution timeout if all delay nodes execute."
     );
@@ -541,25 +606,28 @@ export const validateEditorWorkflow = ({
     aiNodes.length > 0 &&
     totalDelay >= 15000
   ) {
+
     addWarning(
       "AI processing combined with delays may exceed the workflow execution timeout."
     );
   }
 
-  // Return validation report.
-
   return {
+
     valid: errors.length === 0,
+
     errors,
+
     warnings,
   };
 };
 
-// Return IDs of nodes containing validation errors.
+// Return IDs of invalid nodes.
 
 export const getInvalidNodeIds = (
   result: EditorValidationResult
 ): Set<string> => {
+
   return new Set(
     result.errors
       .map((issue) => issue.nodeId)
@@ -570,11 +638,12 @@ export const getInvalidNodeIds = (
   );
 };
 
-// Return IDs of invalid workflow connections.
+// Return IDs of invalid connections.
 
 export const getInvalidEdgeIds = (
   result: EditorValidationResult
 ): Set<string> => {
+
   return new Set(
     result.errors
       .map((issue) => issue.edgeId)

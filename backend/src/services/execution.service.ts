@@ -36,15 +36,75 @@ import {
 
 const MAX_EXECUTION_TIME = 60000;
 
-// Execute a workflow manually
+// Currently supported execution trigger types.
 
-export const executeWorkflow = async (
+type SupportedExecutionTrigger =
+  | ExecutionTrigger.MANUAL
+  | ExecutionTrigger.WEBHOOK;
+
+// Map execution sources to workflow trigger nodes.
+
+const triggerNodeTypes: Record<
+  SupportedExecutionTrigger,
+  NodeType
+> = {
+  [ExecutionTrigger.MANUAL]:
+    NodeType.MANUAL_TRIGGER,
+
+  [ExecutionTrigger.WEBHOOK]:
+    NodeType.WEBHOOK_TRIGGER,
+};
+
+// Validate that the workflow trigger matches
+// the requested execution source.
+
+const validateExecutionTrigger = (
+  nodes: WorkflowNode[],
+  trigger: SupportedExecutionTrigger
+): void => {
+
+  const expectedNodeType =
+    triggerNodeTypes[trigger];
+
+  if (!expectedNodeType) {
+    throw new AppError(
+      400,
+      "Unsupported execution trigger"
+    );
+  }
+
+  const triggerNodes = nodes.filter(
+    (node) =>
+      String(node.type).endsWith("_trigger")
+  );
+
+  if (triggerNodes.length !== 1) {
+    throw new AppError(
+      400,
+      "Workflow must contain exactly one trigger node"
+    );
+  }
+
+  if (
+    triggerNodes[0].type !== expectedNodeType
+  ) {
+    throw new AppError(
+      400,
+      `Workflow requires a ${trigger} trigger`
+    );
+  }
+};
+
+// Execute a workflow using an authorized execution source.
+
+const executeWorkflowInternal = async (
   ownerId: string,
   workflowId: string,
-  input: Record<string, unknown> = {}
+  input: Record<string, unknown>,
+  trigger: SupportedExecutionTrigger
 ) => {
 
-  // 1. Validate workflow ID
+  // 1. Validate workflow ID.
 
   if (
     !mongoose.isObjectIdOrHexString(workflowId)
@@ -55,7 +115,7 @@ export const executeWorkflow = async (
     );
   }
 
-  // 2. Find user's workflow
+  // 2. Find the owned workflow.
 
   const workflow = await Workflow.findOne({
     _id: workflowId,
@@ -69,7 +129,7 @@ export const executeWorkflow = async (
     );
   }
 
-  // 3. Require active workflow
+  // 3. Require an active workflow.
 
   if (
     workflow.status !== WorkflowStatus.ACTIVE
@@ -80,9 +140,10 @@ export const executeWorkflow = async (
     );
   }
 
-  // 4. Preserve workflow snapshot
+  // 4. Preserve workflow snapshot.
 
-  const snapshot = workflow.toObject();
+  const snapshot =
+    workflow.toObject();
 
   const nodes: WorkflowNode[] =
     snapshot.nodes;
@@ -90,7 +151,7 @@ export const executeWorkflow = async (
   const edges: WorkflowEdge[] =
     snapshot.edges;
 
-  // 5. Validate workflow graph
+  // 5. Validate workflow graph.
 
   const validation = validateWorkflowGraph(
     nodes,
@@ -105,23 +166,17 @@ export const executeWorkflow = async (
     );
   }
 
-  // Only manual triggers are supported currently
+  // 6. Validate execution source.
 
-  const manualTrigger = nodes.find(
-    (node) =>
-      node.type === NodeType.MANUAL_TRIGGER
+  validateExecutionTrigger(
+    nodes,
+    trigger
   );
 
-  if (!manualTrigger) {
-    throw new AppError(
-      400,
-      "Workflow must contain a manual trigger"
-    );
-  }
-
-  // 6. Check supported handlers
+  // 7. Check supported node handlers.
 
   for (const node of nodes) {
+
     if (!nodeRegistry.has(node.type)) {
       throw new AppError(
         400,
@@ -130,13 +185,16 @@ export const executeWorkflow = async (
     }
   }
 
-  // 7. Initialize execution record
+  // 8. Initialize execution record.
 
   const execution = await Execution.create({
+
     workflowId: workflow._id,
+
     ownerId,
 
     workflowName: workflow.name,
+
     workflowVersion: workflow.version,
 
     workflowSnapshot: {
@@ -146,27 +204,34 @@ export const executeWorkflow = async (
 
     status: ExecutionStatus.PENDING,
 
-    trigger: ExecutionTrigger.MANUAL,
+    // Store the actual execution source.
+
+    trigger,
 
     input,
 
     nodeResults: nodes.map((node) => ({
       nodeId: node.id,
+
       nodeLabel: node.label,
+
       status: NodeExecutionStatus.PENDING,
     })),
   });
 
   const startedAt = new Date();
 
-  // 8. Initialize execution context
+  // 9. Initialize execution context.
 
   const abortController =
     new AbortController();
 
   const context: ExecutionContext = {
+
     executionId: execution.id,
+
     workflowId,
+
     ownerId,
 
     triggerInput: input,
@@ -176,25 +241,32 @@ export const executeWorkflow = async (
     signal: abortController.signal,
   };
 
-  // 9. Mark execution as running
+  // 10. Mark execution as running.
 
   await Execution.updateOne(
-    { _id: execution._id },
+    {
+      _id: execution._id,
+    },
     {
       $set: {
         status: ExecutionStatus.RUNNING,
+
         startedAt,
       },
     }
   );
 
   const timeout = setTimeout(() => {
+
     abortController.abort(
-      new Error("Workflow execution timed out")
+      new Error(
+        "Workflow execution timed out"
+      )
     );
+
   }, MAX_EXECUTION_TIME);
 
-  // 10. Persist individual node progress
+  // 11. Persist individual node progress.
 
   const persistNodeResult = async (
     result: NodeExecutionResult
@@ -204,7 +276,9 @@ export const executeWorkflow = async (
       await Execution.updateOne(
         {
           _id: execution._id,
-          "nodeResults.nodeId": result.nodeId,
+
+          "nodeResults.nodeId":
+            result.nodeId,
         },
         {
           $set: {
@@ -217,6 +291,7 @@ export const executeWorkflow = async (
       );
 
     if (updateResult.matchedCount !== 1) {
+
       throw new Error(
         "Unable to persist node execution result"
       );
@@ -225,12 +300,15 @@ export const executeWorkflow = async (
 
   try {
 
-    // 11. Execute workflow
+    // 12. Execute workflow.
 
     const result =
       await workflowExecutionEngine.execute({
+
         nodes,
+
         edges,
+
         context,
 
         onNodeUpdate: persistNodeResult,
@@ -238,12 +316,15 @@ export const executeWorkflow = async (
 
     const completedAt = new Date();
 
-    // 12. Mark execution as completed
+    // 13. Mark execution as completed.
 
     await Execution.updateOne(
-      { _id: execution._id },
+      {
+        _id: execution._id,
+      },
       {
         $set: {
+
           status: ExecutionStatus.COMPLETED,
 
           output: result.output,
@@ -266,14 +347,19 @@ export const executeWorkflow = async (
         ? error.message
         : "Unknown execution error";
 
-    // 13. Mark execution as failed
+    // 14. Mark execution as failed.
 
     await Execution.updateOne(
-      { _id: execution._id },
+      {
+        _id: execution._id,
+      },
       {
         $set: {
+
           status: ExecutionStatus.FAILED,
+
           error: errorMessage,
+
           completedAt,
 
           durationMs:
@@ -283,12 +369,15 @@ export const executeWorkflow = async (
       }
     );
 
-    // Skip nodes that have not started
+    // Skip nodes that have not started.
 
     await Execution.updateOne(
-      { _id: execution._id },
+      {
+        _id: execution._id,
+      },
       {
         $set: {
+
           "nodeResults.$[node].status":
             NodeExecutionStatus.SKIPPED,
 
@@ -309,15 +398,17 @@ export const executeWorkflow = async (
   } finally {
 
     clearTimeout(timeout);
-
   }
 
-  // 14. Return persisted execution
+  // 15. Return persisted execution.
 
   const finalExecution =
-    await Execution.findById(execution._id);
+    await Execution.findById(
+      execution._id
+    );
 
   if (!finalExecution) {
+
     throw new AppError(
       500,
       "Execution record unavailable"
@@ -325,4 +416,44 @@ export const executeWorkflow = async (
   }
 
   return finalExecution.toJSON();
+};
+
+// Execute a workflow manually.
+//
+// Existing controllers continue using this function.
+// The execution source cannot be overridden
+// through public request input.
+
+export const executeWorkflow = async (
+  ownerId: string,
+  workflowId: string,
+  input: Record<string, unknown> = {}
+) => {
+
+  return executeWorkflowInternal(
+    ownerId,
+    workflowId,
+    input,
+    ExecutionTrigger.MANUAL
+  );
+};
+
+// Execute a workflow through an authenticated webhook.
+//
+// Only internal webhook receiver logic should
+// call this function after successful authentication
+// and event reservation.
+
+export const executeWebhookWorkflow = async (
+  ownerId: string,
+  workflowId: string,
+  payload: Record<string, unknown>
+) => {
+
+  return executeWorkflowInternal(
+    ownerId,
+    workflowId,
+    payload,
+    ExecutionTrigger.WEBHOOK
+  );
 };

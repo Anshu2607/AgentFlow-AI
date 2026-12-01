@@ -7,7 +7,9 @@ import type {
 
 export type EditorNodeType =
   | "manual_trigger"
+  | "webhook_trigger"
   | "ai_agent"
+  | "http_request"
   | "condition"
   | "transform"
   | "delay"
@@ -16,10 +18,20 @@ export type EditorNodeType =
 export type NodeCategory =
   | "trigger"
   | "intelligence"
+  | "integration"
   | "logic"
   | "processing"
   | "utility"
   | "output";
+
+export type WebhookAuthentication =
+  | "secret_token"
+  | "hmac_sha256";
+
+export interface WebhookTriggerConfig {
+  authentication: WebhookAuthentication;
+  responseMode: "accepted";
+}
 
 export interface EditorNodeDefinition {
   type: EditorNodeType;

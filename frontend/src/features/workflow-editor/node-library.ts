@@ -1,6 +1,8 @@
 import {
   Zap,
+  Webhook,
   BrainCircuit,
+  Globe,
   GitBranch,
   Layers3,
   Clock3,
@@ -38,6 +40,34 @@ export const nodeLibrary: EditorNodeDefinition[] = [
     hasOutput: true,
   },
 
+  // Webhook Trigger
+
+  {
+    type: "webhook_trigger",
+
+    label: "Webhook Trigger",
+
+    description:
+      "Automatically start workflows when authenticated external HTTP events are received.",
+
+    category: "trigger",
+
+    icon: Webhook,
+
+    color: "#2dd4bf",
+
+    defaultConfig: {
+
+      authentication: "secret_token",
+
+      responseMode: "accepted",
+    },
+
+    hasInput: false,
+
+    hasOutput: true,
+  },
+
   // AI Agent
 
   {
@@ -55,6 +85,7 @@ export const nodeLibrary: EditorNodeDefinition[] = [
     color: "#a78bfa",
 
     defaultConfig: {
+
       systemPrompt:
         "You are a helpful AI assistant.",
 
@@ -64,6 +95,44 @@ export const nodeLibrary: EditorNodeDefinition[] = [
       outputFormat: "text",
 
       includeMetadata: false,
+    },
+
+    hasInput: true,
+
+    hasOutput: true,
+  },
+
+  // HTTP Request
+
+  {
+    type: "http_request",
+
+    label: "HTTP Request",
+
+    description:
+      "Send secure HTTPS requests to external REST APIs and process their responses.",
+
+    category: "integration",
+
+    icon: Globe,
+
+    color: "#38bdf8",
+
+    defaultConfig: {
+
+      method: "GET",
+
+      url: "",
+
+      headers: {},
+
+      timeoutMs: 10000,
+
+      responseType: "json",
+
+      useInputAsBody: false,
+
+      failOnHttpError: true,
     },
 
     hasInput: true,
@@ -88,6 +157,7 @@ export const nodeLibrary: EditorNodeDefinition[] = [
     color: "#fbbf24",
 
     defaultConfig: {
+
       field: "status",
 
       operator: "equals",
@@ -117,6 +187,7 @@ export const nodeLibrary: EditorNodeDefinition[] = [
     color: "#22d3ee",
 
     defaultConfig: {
+
       operation: "passthrough",
     },
 
@@ -142,6 +213,7 @@ export const nodeLibrary: EditorNodeDefinition[] = [
     color: "#fb923c",
 
     defaultConfig: {
+
       durationMs: 1000,
     },
 
@@ -187,6 +259,11 @@ export const nodeCategories: {
   {
     id: "intelligence",
     label: "Artificial Intelligence",
+  },
+
+  {
+    id: "integration",
+    label: "External Integrations",
   },
 
   {
