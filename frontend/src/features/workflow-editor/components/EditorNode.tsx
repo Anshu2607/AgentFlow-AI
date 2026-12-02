@@ -13,6 +13,7 @@ import {
   AlertCircle,
   ShieldCheck,
   Globe,
+  RefreshCw,
 } from "lucide-react";
 
 import { getNodeDefinition } from "../node-library";
@@ -21,11 +22,26 @@ import type {
   LayoutDirection,
 } from "../utils/graph-layout";
 
+import type {
+  RetryPolicy,
+} from "../../../types/retry.types";
+
+import {
+  getRetrySafetyInformation,
+} from "../utils/retry-policy";
+
+// ==========================================
+// EDITOR NODE DATA
+// ==========================================
+
 export type EditorNodeData = {
   label: string;
   nodeType: string;
   description?: string;
   config: Record<string, unknown>;
+
+  retryPolicy?: RetryPolicy;
+
   hasError?: boolean;
   layoutDirection?: LayoutDirection;
 };
@@ -35,6 +51,10 @@ export type EditorFlowNode = Node<
   "editorNode"
 >;
 
+// ==========================================
+// HTTP METHOD COLORS
+// ==========================================
+
 const methodColors: Record<string, string> = {
   GET: "bg-emerald-500/10 text-emerald-400",
   POST: "bg-blue-500/10 text-blue-400",
@@ -43,28 +63,31 @@ const methodColors: Record<string, string> = {
   DELETE: "bg-red-500/10 text-red-400",
 };
 
-const getHostname = (value: unknown): string => {
+// ==========================================
+// URL HOSTNAME
+// ==========================================
 
+const getHostname = (value: unknown): string => {
   if (typeof value !== "string" || !value.trim()) {
     return "Configure request URL";
   }
 
   try {
-
     return new URL(value).hostname;
-
   } catch {
-
     return "Invalid URL";
   }
 };
+
+// ==========================================
+// HTTP REQUEST SUMMARY
+// ==========================================
 
 function HttpRequestSummary({
   config,
 }: {
   config: Record<string, unknown>;
 }) {
-
   const method = String(config.method ?? "GET");
 
   const hostname = getHostname(config.url);
@@ -75,9 +98,7 @@ function HttpRequestSummary({
 
   return (
     <div className="space-y-2.5">
-
       <div className="flex items-center gap-2">
-
         <span
           className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${
             methodColors[method] ??
@@ -93,17 +114,14 @@ function HttpRequestSummary({
         >
           {hostname}
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Authentication
         </span>
 
         <span className="flex items-center gap-1 text-zinc-300">
-
           {hasCredential ? (
             <>
               <ShieldCheck
@@ -118,13 +136,10 @@ function HttpRequestSummary({
               None
             </>
           )}
-
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Timeout
         </span>
@@ -132,11 +147,9 @@ function HttpRequestSummary({
         <span className="text-zinc-300">
           {String(config.timeoutMs ?? 10000)} ms
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Response
         </span>
@@ -144,19 +157,20 @@ function HttpRequestSummary({
         <span className="uppercase text-zinc-300">
           {String(config.responseType ?? "json")}
         </span>
-
       </div>
-
     </div>
   );
 }
+
+// ==========================================
+// EMAIL SUMMARY
+// ==========================================
 
 function EmailSummary({
   config,
 }: {
   config: Record<string, unknown>;
 }) {
-
   const hasCredential =
     typeof config.credentialId === "string" &&
     /^[a-fA-F0-9]{24}$/.test(config.credentialId);
@@ -182,33 +196,25 @@ function EmailSummary({
 
   return (
     <div className="space-y-2.5">
-
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Recipients
         </span>
 
         <span className="text-zinc-300">
-
           {isDynamic
             ? "Dynamic Input"
             : `${recipients} recipient${recipients === 1 ? "" : "s"}`}
-
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Credential
         </span>
 
         <span className="flex items-center gap-1">
-
           {hasCredential ? (
-
             <>
               <ShieldCheck
                 size={12}
@@ -219,21 +225,15 @@ function EmailSummary({
                 Configured
               </span>
             </>
-
           ) : (
-
             <span className="text-amber-400">
               Required
             </span>
-
           )}
-
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Format
         </span>
@@ -241,11 +241,9 @@ function EmailSummary({
         <span className="text-zinc-300">
           {format}
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Timeout
         </span>
@@ -253,19 +251,20 @@ function EmailSummary({
         <span className="text-zinc-300">
           {String(config.timeoutMs ?? 20000)} ms
         </span>
-
       </div>
-
     </div>
   );
 }
+
+// ==========================================
+// SLACK SUMMARY
+// ==========================================
 
 function SlackSummary({
   config,
 }: {
   config: Record<string, unknown>;
 }) {
-
   const hasCredential =
     typeof config.credentialId === "string" &&
     /^[a-fA-F0-9]{24}$/.test(config.credentialId);
@@ -287,9 +286,7 @@ function SlackSummary({
 
   return (
     <div className="space-y-2.5">
-
       <div className="flex items-center justify-between gap-2 text-[10px]">
-
         <span className="shrink-0 text-zinc-500">
           Channel
         </span>
@@ -300,19 +297,15 @@ function SlackSummary({
         >
           {channelId}
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Credential
         </span>
 
         <span className="flex items-center gap-1">
-
           {hasCredential ? (
-
             <>
               <ShieldCheck
                 size={12}
@@ -323,37 +316,27 @@ function SlackSummary({
                 Configured
               </span>
             </>
-
           ) : (
-
             <span className="text-amber-400">
               Required
             </span>
-
           )}
-
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Message Source
         </span>
 
         <span className="text-zinc-300">
-
           {isDynamic
             ? "Dynamic Input"
             : "Static Value"}
-
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Format
         </span>
@@ -361,11 +344,9 @@ function SlackSummary({
         <span className="text-zinc-300">
           {format}
         </span>
-
       </div>
 
       <div className="flex items-center justify-between text-[10px]">
-
         <span className="text-zinc-500">
           Timeout
         </span>
@@ -373,12 +354,108 @@ function SlackSummary({
         <span className="text-zinc-300">
           {String(config.timeoutMs ?? 10000)} ms
         </span>
-
       </div>
-
     </div>
   );
 }
+
+// ==========================================
+// RETRY POLICY SUMMARY
+// ==========================================
+
+function RetrySummary({
+  policy,
+  nodeType,
+  config,
+}: {
+  policy: RetryPolicy;
+  nodeType: string;
+  config: Record<string, unknown>;
+}) {
+  if (!policy.enabled) {
+    return null;
+  }
+
+  const safety = getRetrySafetyInformation(
+    nodeType,
+    config
+  );
+
+  if (!safety.supported) {
+    return (
+      <div className="mt-3 flex items-center gap-2 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-2">
+        <AlertCircle
+          size={13}
+          className="shrink-0 text-amber-400"
+        />
+
+        <span className="text-[10px] font-medium text-amber-400">
+          Invalid retry configuration
+        </span>
+      </div>
+    );
+  }
+
+  const strategy =
+    policy.strategy === "exponential"
+      ? "Exponential"
+      : "Fixed delay";
+
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-violet-500/20 bg-violet-500/5 p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <RefreshCw
+            size={12}
+            className="text-violet-400"
+          />
+
+          <span className="text-[10px] font-semibold text-violet-400">
+            Auto Retry
+          </span>
+        </div>
+
+        <span className="text-[10px] font-medium text-violet-300">
+          {policy.maxAttempts} attempts
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-[10px]">
+        <span className="text-zinc-500">
+          Strategy
+        </span>
+
+        <span className="text-zinc-300">
+          {strategy}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-[10px]">
+        <span className="text-zinc-500">
+          Initial Delay
+        </span>
+
+        <span className="text-zinc-300">
+          {policy.initialDelayMs} ms
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-[10px]">
+        <span className="text-zinc-500">
+          Jitter
+        </span>
+
+        <span className="text-zinc-300">
+          {policy.jitter ? "Enabled" : "Disabled"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// MAIN EDITOR NODE COMPONENT
+// ==========================================
 
 export default function EditorNode({
   id,
@@ -386,7 +463,6 @@ export default function EditorNode({
   selected,
   isConnectable,
 }: NodeProps<EditorFlowNode>) {
-
   const updateNodeInternals =
     useUpdateNodeInternals();
 
@@ -416,6 +492,9 @@ export default function EditorNode({
   const isSlack =
     data.nodeType === "slack";
 
+  const retryEnabled =
+    data.retryPolicy?.enabled === true;
+
   const layoutDirection =
     data.layoutDirection ?? "TB";
 
@@ -430,13 +509,15 @@ export default function EditorNode({
     ? Position.Right
     : Position.Bottom;
 
+  // Refresh handles when node orientation
+  // or retry summary visibility changes.
+
   useEffect(() => {
-
     updateNodeInternals(id);
-
   }, [
     id,
     layoutDirection,
+    retryEnabled,
     updateNodeInternals,
   ]);
 
@@ -467,10 +548,12 @@ export default function EditorNode({
     background: "#f87171",
   };
 
+  // ========================================
+  // CONFIGURATION SUMMARY
+  // ========================================
+
   const configSummary = (): string => {
-
     switch (data.nodeType) {
-
       case "manual_trigger":
         return "Manual execution";
 
@@ -523,6 +606,10 @@ export default function EditorNode({
     }
   };
 
+  // ========================================
+  // RENDER NODE
+  // ========================================
+
   return (
     <div
       className="relative w-60 rounded-xl border bg-zinc-900 shadow-xl transition-shadow"
@@ -538,6 +625,7 @@ export default function EditorNode({
           : undefined,
       }}
     >
+      {/* Input Handle */}
 
       {!isTrigger && (
         <Handle
@@ -551,7 +639,6 @@ export default function EditorNode({
       {/* Node Header */}
 
       <div className="flex items-center gap-3 p-4">
-
         <div
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
           style={{
@@ -563,7 +650,6 @@ export default function EditorNode({
         </div>
 
         <div className="min-w-0 flex-1">
-
           <p
             title={data.label}
             className="truncate text-sm font-semibold text-zinc-100"
@@ -578,7 +664,6 @@ export default function EditorNode({
             {definition?.label ??
               data.nodeType.replaceAll("_", " ")}
           </p>
-
         </div>
 
         {data.hasError && (
@@ -587,37 +672,27 @@ export default function EditorNode({
             className="shrink-0 text-red-400"
           />
         )}
-
       </div>
 
       {/* Configuration Summary */}
 
       <div className="border-t border-zinc-800 px-4 py-3">
-
         {isSlack ? (
-
           <SlackSummary
             config={data.config}
           />
-
         ) : isEmail ? (
-
           <EmailSummary
             config={data.config}
           />
-
         ) : isHttpRequest ? (
-
           <HttpRequestSummary
             config={data.config}
           />
-
         ) : (
-
           <p className="truncate text-[11px] capitalize text-zinc-400">
             {configSummary()}
           </p>
-
         )}
 
         {data.description && (
@@ -626,13 +701,21 @@ export default function EditorNode({
           </p>
         )}
 
+        {/* Retry Configuration Summary */}
+
+        {data.retryPolicy && (
+          <RetrySummary
+            policy={data.retryPolicy}
+            nodeType={data.nodeType}
+            config={data.config}
+          />
+        )}
       </div>
 
       {/* Vertical Condition Labels */}
 
       {isCondition && !isHorizontal && (
         <div className="flex justify-between border-t border-zinc-800 px-8 py-3 text-[10px] font-semibold">
-
           <span className="text-emerald-400">
             TRUE
           </span>
@@ -640,7 +723,6 @@ export default function EditorNode({
           <span className="text-red-400">
             FALSE
           </span>
-
         </div>
       )}
 
@@ -696,8 +778,6 @@ export default function EditorNode({
           style={handleStyle}
         />
       )}
-
     </div>
   );
 }
-

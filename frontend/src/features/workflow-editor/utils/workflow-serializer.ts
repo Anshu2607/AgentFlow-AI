@@ -18,26 +18,52 @@ import {
   isEditorNodeType,
 } from "../node-library";
 
+import {
+  cloneRetryPolicy,
+  validateRetryPolicy,
+} from "./retry-policy";
+
+// ==========================================
+// SERIALIZATION INPUT
+// ==========================================
+
 interface SerializeWorkflowInput {
   name: string;
+
   description?: string;
+
   tags?: string[];
+
   nodes: EditorFlowNode[];
+
   edges: Edge[];
 }
+
+// ==========================================
+// DESERIALIZED WORKFLOW
+// ==========================================
 
 export interface DeserializedWorkflow {
   id: string;
+
   name: string;
+
   description: string;
+
   tags: string[];
+
   version: number;
+
   status: Workflow["status"];
+
   nodes: EditorFlowNode[];
+
   edges: Edge[];
 }
 
-// Convert React Flow node into backend format.
+// ==========================================
+// SERIALIZE WORKFLOW NODE
+// ==========================================
 
 export const serializeNode = (
   node: EditorFlowNode
@@ -53,9 +79,32 @@ export const serializeNode = (
   const description =
     node.data.description?.trim();
 
+  const retryPolicy =
+    node.data.retryPolicy;
+
+  // Validate retry configuration before
+  // including it in the backend payload.
+
+  if (retryPolicy !== undefined) {
+    const validation =
+      validateRetryPolicy(
+        retryPolicy,
+        nodeType,
+        node.data.config
+      );
+
+    if (!validation.valid) {
+      throw new Error(
+        `${node.data.label}: ${validation.errors.join("; ")}`
+      );
+    }
+  }
+
   return {
     id: node.id,
+
     type: nodeType,
+
     label: node.data.label.trim(),
 
     ...(description
@@ -70,10 +119,22 @@ export const serializeNode = (
     config: structuredClone(
       node.data.config
     ),
+
+    // Keep retry configuration separate
+    // from provider-specific config.
+
+    ...(retryPolicy !== undefined
+      ? {
+          retryPolicy:
+            cloneRetryPolicy(retryPolicy),
+        }
+      : {}),
   };
 };
 
-// Convert React Flow edge into backend format.
+// ==========================================
+// SERIALIZE WORKFLOW EDGE
+// ==========================================
 
 export const serializeEdge = (
   edge: Edge
@@ -85,7 +146,9 @@ export const serializeEdge = (
 
   return {
     id: edge.id,
+
     source: edge.source,
+
     target: edge.target,
 
     ...(edge.sourceHandle
@@ -102,7 +165,9 @@ export const serializeEdge = (
   };
 };
 
-// Convert complete editor state into API payload.
+// ==========================================
+// SERIALIZE COMPLETE WORKFLOW
+// ==========================================
 
 export const serializeWorkflow = ({
   name,
@@ -111,15 +176,14 @@ export const serializeWorkflow = ({
   nodes,
   edges,
 }: SerializeWorkflowInput): CreateWorkflowInput => {
-
   const cleanName = name.trim();
 
   if (
-    !cleanName ||
+    cleanName.length < 2 ||
     cleanName.length > 100
   ) {
     throw new Error(
-      "Workflow name must contain 1–100 characters."
+      "Workflow name must contain 2–100 characters."
     );
   }
 
@@ -154,7 +218,9 @@ export const serializeWorkflow = ({
   };
 };
 
-// Convert backend node into React Flow format.
+// ==========================================
+// DESERIALIZE WORKFLOW NODE
+// ==========================================
 
 export const deserializeNode = (
   node: WorkflowNode
@@ -170,28 +236,47 @@ export const deserializeNode = (
 
   data: {
     label: node.label,
+
     nodeType: node.type,
+
     description: node.description,
 
     config: structuredClone(
       node.config
     ),
 
+    // Restore the saved retry policy
+    // without changing existing workflows
+    // that do not contain one.
+
+    ...(node.retryPolicy !== undefined
+      ? {
+          retryPolicy:
+            cloneRetryPolicy(
+              node.retryPolicy
+            ),
+        }
+      : {}),
+
     hasError: false,
   },
 
   draggable: true,
+
   selectable: true,
+
   connectable: true,
+
   selected: false,
 });
 
-// Convert backend edge into React Flow format.
+// ==========================================
+// DESERIALIZE WORKFLOW EDGE
+// ==========================================
 
 export const deserializeEdge = (
   edge: WorkflowEdge
 ): Edge => {
-
   const isTrue =
     edge.sourceHandle === "true";
 
@@ -206,7 +291,9 @@ export const deserializeEdge = (
 
   return {
     id: edge.id,
+
     source: edge.source,
+
     target: edge.target,
 
     sourceHandle:
@@ -218,7 +305,9 @@ export const deserializeEdge = (
     type: "smoothstep",
 
     animated: true,
+
     selectable: true,
+
     selected: false,
 
     label:
@@ -258,12 +347,13 @@ export const deserializeEdge = (
   };
 };
 
-// Convert a saved workflow into editable state.
+// ==========================================
+// DESERIALIZE COMPLETE WORKFLOW
+// ==========================================
 
 export const deserializeWorkflow = (
   workflow: Workflow
 ): DeserializedWorkflow => {
-
   return {
     id: workflow._id,
 
@@ -288,12 +378,13 @@ export const deserializeWorkflow = (
   };
 };
 
-// Sort object keys for consistent comparisons.
+// ==========================================
+// NORMALIZE OBJECT KEYS
+// ==========================================
 
 const normalizeValue = (
   value: unknown
 ): unknown => {
-
   if (Array.isArray(value)) {
     return value.map(normalizeValue);
   }
@@ -317,8 +408,16 @@ const normalizeValue = (
   return value;
 };
 
-// Generate a deterministic workflow signature.
-// Used for unsaved change detection.
+// ==========================================
+// WORKFLOW FINGERPRINT
+// ==========================================
+
+// Generate a deterministic workflow signature
+// for unsaved change detection.
+//
+// Retry policy changes must be included
+// so that enabling, disabling or updating
+// retries marks the workflow as unsaved.
 
 export const createWorkflowFingerprint = ({
   name,
@@ -327,7 +426,6 @@ export const createWorkflowFingerprint = ({
   nodes,
   edges,
 }: SerializeWorkflowInput): string => {
-
   const snapshot = {
     name,
 
@@ -338,7 +436,9 @@ export const createWorkflowFingerprint = ({
     nodes: nodes
       .map((node) => ({
         id: node.id,
+
         type: node.data.nodeType,
+
         label: node.data.label,
 
         description:
@@ -350,6 +450,23 @@ export const createWorkflowFingerprint = ({
         },
 
         config: node.data.config,
+
+        // Normalize the error category order
+        // because category selection order
+        // does not change retry behaviour.
+
+        ...(node.data.retryPolicy !== undefined
+          ? {
+              retryPolicy: {
+                ...node.data.retryPolicy,
+
+                retryableCategories: [
+                  ...node.data.retryPolicy
+                    .retryableCategories,
+                ].sort(),
+              },
+            }
+          : {}),
       }))
       .sort((first, second) =>
         first.id.localeCompare(second.id)

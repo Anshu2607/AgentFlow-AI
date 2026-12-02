@@ -1,3 +1,5 @@
+import { validateRetryPolicy } from "./retry-policy";
+
 import { validateSlackConfig } from "./slack-validator";
 
 import { validateEmailConfig } from "./email-validator";
@@ -561,6 +563,29 @@ export const validateEditorNode = (
     return errors;
   }
 
+  // Validate node-level retry configuration.
+
+  if (node.data.retryPolicy !== undefined) {
+
+    if (!isObject(node.data.retryPolicy)) {
+
+      addError(
+        "Retry policy must be a JSON object."
+      );
+
+    } else {
+
+      const retryValidation =
+        validateRetryPolicy(
+          node.data.retryPolicy,
+          nodeType,
+          config
+        );
+
+      retryValidation.errors.forEach(addError);
+    }
+  }
+
   const validateAllowedKeys = (
     allowedKeys: string[]
   ) => {
@@ -1029,6 +1054,7 @@ export const validateScheduleTriggerConfig = (
 
   return errors;
 };
+
 
 
 

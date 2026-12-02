@@ -1,6 +1,7 @@
 import SlackConfig from "./SlackConfig";
 import EmailConfig from "./EmailConfig";
 import ScheduleTriggerConfig from "./ScheduleTriggerConfig";
+import RetryConfig from "./RetryConfig";
 import CredentialSelector from "../../credentials/components/CredentialSelector";
 
 import {
@@ -25,6 +26,14 @@ import type {
   EditorFlowNode,
 } from "./EditorNode";
 
+import type {
+  RetryPolicy,
+} from "../../../types/retry.types";
+
+import type {
+  EditorNodeConfigurationUpdate,
+} from "../editor.types";
+
 import {
   getNodeDefinition,
 } from "../node-library";
@@ -33,16 +42,22 @@ import {
   validateEditorNode,
 } from "../utils/node-validator";
 
+import {
+  createDefaultRetryPolicy,
+  cloneRetryPolicy,
+  validateRetryPolicy,
+} from "../utils/retry-policy";
+
+// ==========================================
+// COMPONENT PROPS
+// ==========================================
+
 interface NodeConfigPanelProps {
   node: EditorFlowNode;
 
   onUpdate: (
     nodeId: string,
-    data: {
-      label: string;
-      description: string;
-      config: Record<string, unknown>;
-    }
+    data: EditorNodeConfigurationUpdate
   ) => void;
 
   onClose: () => void;
@@ -52,6 +67,10 @@ type HttpBodyMode =
   | "none"
   | "static"
   | "input";
+
+// ==========================================
+// SHARED STYLES
+// ==========================================
 
 const inputClass =
   "w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-200 outline-none transition focus:border-violet-500/60";
@@ -104,10 +123,8 @@ function Field({
   description?: string;
   children: ReactNode;
 }) {
-
   return (
     <label className="block space-y-2">
-
       <span className="block text-xs font-medium text-zinc-300">
         {label}
       </span>
@@ -119,7 +136,6 @@ function Field({
           {description}
         </span>
       )}
-
     </label>
   );
 }
@@ -135,10 +151,8 @@ function Toggle({
   checked: boolean;
   onChange: (value: boolean) => void;
 }) {
-
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-800 p-3">
-
       <input
         type="checkbox"
         className="mt-1 accent-violet-600"
@@ -149,7 +163,6 @@ function Toggle({
       />
 
       <span>
-
         <span className="block text-sm text-zinc-300">
           {label}
         </span>
@@ -159,9 +172,7 @@ function Toggle({
             {description}
           </span>
         )}
-
       </span>
-
     </label>
   );
 }
@@ -174,7 +185,6 @@ const parseJson = (
   value: string,
   label: string
 ): unknown => {
-
   try {
     return JSON.parse(value);
   } catch {
@@ -188,7 +198,6 @@ const parseJsonObject = (
   value: string,
   label: string
 ): Record<string, unknown> => {
-
   const parsed = parseJson(value, label);
 
   if (
@@ -208,7 +217,6 @@ const validatePath = (
   value: string,
   required = false
 ): string => {
-
   const path = value.trim();
 
   if (required && !path) {
@@ -245,7 +253,6 @@ const validatePath = (
 const getBodyMode = (
   config: Record<string, unknown>
 ): HttpBodyMode => {
-
   if (config.useInputAsBody === true) {
     return "input";
   }
@@ -261,12 +268,22 @@ const getBodyMode = (
 // NODE CONFIGURATION PANEL
 // ==========================================
 
-export default function NodeConfigPanel({
+export default function NodeConfigPanel(
+  props: NodeConfigPanelProps
+) {
+  return (
+    <NodeConfigPanelContent
+      key={props.node.id}
+      {...props}
+    />
+  );
+}
+
+function NodeConfigPanelContent({
   node,
   onUpdate,
   onClose,
 }: NodeConfigPanelProps) {
-
   const definition =
     getNodeDefinition(node.data.nodeType);
 
@@ -279,9 +296,9 @@ export default function NodeConfigPanel({
   const nodeType =
     node.data.nodeType;
 
-  // ==========================================
+  // ========================================
   // GENERAL STATE
-  // ==========================================
+  // ========================================
 
   const [label, setLabel] =
     useState(node.data.label);
@@ -294,9 +311,28 @@ export default function NodeConfigPanel({
       () => structuredClone(node.data.config)
     );
 
-  // ==========================================
+  // ========================================
+  // RETRY POLICY STATE
+  // ========================================
+
+  const [retryPolicy, setRetryPolicy] =
+    useState<RetryPolicy>(
+      () =>
+        node.data.retryPolicy
+          ? cloneRetryPolicy(
+              node.data.retryPolicy
+            )
+          : createDefaultRetryPolicy()
+    );
+
+  const [hasRetryPolicy, setHasRetryPolicy] =
+    useState(
+      node.data.retryPolicy !== undefined
+    );
+
+  // ========================================
   // CONDITION AND TRANSFORM STATE
-  // ==========================================
+  // ========================================
 
   const [conditionValue, setConditionValue] =
     useState(
@@ -325,9 +361,9 @@ export default function NodeConfigPanel({
         : ""
     );
 
-  // ==========================================
+  // ========================================
   // HTTP REQUEST STATE
-  // ==========================================
+  // ========================================
 
   const [httpHeaders, setHttpHeaders] =
     useState(
@@ -354,9 +390,9 @@ export default function NodeConfigPanel({
       getBodyMode(node.data.config)
     );
 
-  // ==========================================
+  // ========================================
   // UI STATE
-  // ==========================================
+  // ========================================
 
   const [error, setError] =
     useState("");
@@ -376,7 +412,6 @@ export default function NodeConfigPanel({
     key: string,
     value: unknown
   ) => {
-
     setConfig((previous) => ({
       ...previous,
       [key]: value,
@@ -385,11 +420,26 @@ export default function NodeConfigPanel({
     markChanged();
   };
 
+  // Update local retry configuration.
+  // Configuration is applied to the canvas
+  // only when Apply Configuration is clicked.
+
+  const updateRetryPolicy = (
+    policy: RetryPolicy
+  ) => {
+    setRetryPolicy(
+      cloneRetryPolicy(policy)
+    );
+
+    setHasRetryPolicy(true);
+
+    markChanged();
+  };
+
   const getConfigString = (
     key: string,
     fallback = ""
   ): string => {
-
     return String(
       config[key] ?? fallback
     );
@@ -410,13 +460,29 @@ export default function NodeConfigPanel({
     "GET"
   );
 
-  // ==========================================
+  // Normalize the HTTP timeout for the
+  // retry budget preview.
+
+  const retryPreviewConfig =
+    nodeType === "http_request"
+      ? {
+          ...config,
+          method: httpMethod,
+          timeoutMs: Number(
+            getConfigString(
+              "timeoutMs",
+              "10000"
+            )
+          ),
+        }
+      : config;
+
+  // ========================================
   // BUILD HTTP CONFIGURATION
-  // ==========================================
+  // ========================================
 
   const buildHttpConfiguration =
     (): Record<string, unknown> => {
-
       const method =
         getConfigString("method", "GET");
 
@@ -461,24 +527,17 @@ export default function NodeConfigPanel({
           config.failOnHttpError !== false,
       };
 
-      // Only include a credential reference
-      // when authentication is selected.
-
       if (credentialId) {
         finalConfig.credentialId =
           credentialId;
       }
 
-      // GET requests do not contain a body.
-
       if (method !== "GET") {
-
         if (httpBodyMode === "input") {
           finalConfig.useInputAsBody = true;
         }
 
         if (httpBodyMode === "static") {
-
           finalConfig.body = parseJson(
             httpBody,
             "Request body"
@@ -489,15 +548,13 @@ export default function NodeConfigPanel({
       return finalConfig;
     };
 
-  // ==========================================
+  // ========================================
   // BUILD NODE CONFIGURATION
-  // ==========================================
+  // ========================================
 
   const buildConfiguration =
     (): Record<string, unknown> => {
-
       switch (nodeType) {
-
         // Manual Trigger
 
         case "manual_trigger":
@@ -506,7 +563,6 @@ export default function NodeConfigPanel({
         // Schedule Trigger
 
         case "schedule_trigger": {
-
           const rawInput =
             config.input ?? {};
 
@@ -546,7 +602,6 @@ export default function NodeConfigPanel({
         // Webhook Trigger
 
         case "webhook_trigger":
-
           return {
             authentication: getConfigString(
               "authentication",
@@ -574,13 +629,11 @@ export default function NodeConfigPanel({
         // AI Agent
 
         case "ai_agent": {
-
           const inputField = validatePath(
             getConfigString("inputField")
           );
 
           return {
-
             systemPrompt:
               getConfigString(
                 "systemPrompt"
@@ -609,7 +662,6 @@ export default function NodeConfigPanel({
         // Condition
 
         case "condition": {
-
           const field = validatePath(
             getConfigString("field")
           );
@@ -618,7 +670,6 @@ export default function NodeConfigPanel({
             operator === "exists" ||
             operator === "not_exists"
           ) {
-
             return {
               field,
               operator,
@@ -639,17 +690,13 @@ export default function NodeConfigPanel({
         // Transform
 
         case "transform": {
-
           switch (operation) {
-
             case "passthrough":
-
               return {
                 operation,
               };
 
             case "pick": {
-
               const fields = Array.from(
                 new Set(
                   pickFields
@@ -672,7 +719,6 @@ export default function NodeConfigPanel({
             }
 
             case "merge":
-
               return {
                 operation,
 
@@ -685,7 +731,6 @@ export default function NodeConfigPanel({
             case "uppercase":
             case "lowercase":
             case "count":
-
               return {
                 operation,
 
@@ -695,7 +740,6 @@ export default function NodeConfigPanel({
               };
 
             default:
-
               throw new Error(
                 "Unsupported transform operation."
               );
@@ -705,7 +749,6 @@ export default function NodeConfigPanel({
         // Delay
 
         case "delay": {
-
           const rawDuration =
             getConfigString(
               "durationMs",
@@ -726,7 +769,6 @@ export default function NodeConfigPanel({
         // Output
 
         case "output": {
-
           const field = validatePath(
             getConfigString("field")
           );
@@ -737,21 +779,18 @@ export default function NodeConfigPanel({
         }
 
         default:
-
           throw new Error(
             "Unsupported node type."
           );
       }
     };
 
-  // ==========================================
+  // ========================================
   // APPLY CONFIGURATION
-  // ==========================================
+  // ========================================
 
   const handleSave = () => {
-
     try {
-
       setError("");
 
       const cleanLabel =
@@ -763,27 +802,57 @@ export default function NodeConfigPanel({
       const finalConfig =
         buildConfiguration();
 
+      // Validate the retry policy against
+      // the final normalized node config.
+
+      const retryValidation =
+        validateRetryPolicy(
+          retryPolicy,
+          nodeType,
+          finalConfig
+        );
+
+      if (!retryValidation.valid) {
+        throw new Error(
+          retryValidation.errors.join("\n")
+        );
+      }
+
+      // Existing workflows without a retry
+      // policy retain their original structure
+      // until a retry setting is changed.
+
+      const finalRetryPolicy =
+        hasRetryPolicy || retryPolicy.enabled
+          ? cloneRetryPolicy(retryPolicy)
+          : undefined;
+
+      const candidateData = {
+        ...node.data,
+
+        label: cleanLabel,
+
+        description: cleanDescription,
+
+        config: finalConfig,
+      };
+
+      if (finalRetryPolicy !== undefined) {
+        candidateData.retryPolicy =
+          finalRetryPolicy;
+      } else {
+        delete candidateData.retryPolicy;
+      }
+
       const candidateNode: EditorFlowNode = {
-
         ...node,
-
-        data: {
-
-          ...node.data,
-
-          label: cleanLabel,
-
-          description: cleanDescription,
-
-          config: finalConfig,
-        },
+        data: candidateData,
       };
 
       const validationErrors =
         validateEditorNode(candidateNode);
 
       if (validationErrors.length > 0) {
-
         throw new Error(
           validationErrors
             .map(
@@ -794,21 +863,36 @@ export default function NodeConfigPanel({
         );
       }
 
-      onUpdate(node.id, {
+      const updatedData:
+        EditorNodeConfigurationUpdate = {
+          label: cleanLabel,
 
-        label: cleanLabel,
+          description: cleanDescription,
 
-        description: cleanDescription,
+          config: finalConfig,
 
-        config: finalConfig,
-      });
+          ...(finalRetryPolicy !== undefined
+            ? {
+                retryPolicy:
+                  finalRetryPolicy,
+              }
+            : {}),
+        };
+
+      onUpdate(
+        node.id,
+        updatedData
+      );
 
       setConfig(finalConfig);
+
+      setLabel(cleanLabel);
+
+      setDescription(cleanDescription);
 
       setSaved(true);
 
     } catch (err) {
-
       setSaved(false);
 
       setError(
@@ -819,14 +903,13 @@ export default function NodeConfigPanel({
     }
   };
 
-  // ==========================================
+  // ========================================
   // RESET CONFIGURATION
-  // ==========================================
+  // ========================================
 
   const handleReset = () => {
-
     const confirmed = window.confirm(
-      "Reset configuration to the default values?"
+      "Reset configuration and retry settings to their default values?"
     );
 
     if (!confirmed) {
@@ -838,6 +921,14 @@ export default function NodeConfigPanel({
     );
 
     setConfig(defaults);
+
+    setRetryPolicy(
+      createDefaultRetryPolicy()
+    );
+
+    setHasRetryPolicy(
+      node.data.retryPolicy !== undefined
+    );
 
     setConditionValue(
       JSON.stringify(
@@ -897,20 +988,17 @@ export default function NodeConfigPanel({
     markChanged();
   };
 
-  // ==========================================
+  // ========================================
   // RENDER CONFIGURATION PANEL
-  // ==========================================
+  // ========================================
 
   return (
-
     <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/70">
 
       {/* Header */}
 
       <div className="flex items-center justify-between border-b border-zinc-800 p-5">
-
         <div className="flex items-center gap-3">
-
           <div
             className="flex h-12 w-12 items-center justify-center rounded-xl"
             style={{
@@ -918,13 +1006,10 @@ export default function NodeConfigPanel({
               backgroundColor: `${color}18`,
             }}
           >
-
             <Icon size={24} />
-
           </div>
 
           <div>
-
             <h2 className="font-semibold text-white">
               Node Configuration
             </h2>
@@ -932,9 +1017,7 @@ export default function NodeConfigPanel({
             <p className="mt-1 text-xs text-zinc-500">
               {definition?.label ?? nodeType}
             </p>
-
           </div>
-
         </div>
 
         <button
@@ -945,33 +1028,27 @@ export default function NodeConfigPanel({
         >
           <X size={20} />
         </button>
-
       </div>
 
       <div className="space-y-6 p-5">
 
-        {/* =====================================
+        {/* ===================================
             GENERAL SETTINGS
-        ===================================== */}
+        ==================================== */}
 
         <div className="space-y-4">
-
           <h3 className="flex items-center gap-2 text-sm font-medium text-violet-400">
-
             <Settings2 size={17} />
 
             General Settings
-
           </h3>
 
           <Field label="Node Label">
-
             <input
               value={label}
               maxLength={100}
               className={inputClass}
               onChange={(event) => {
-
                 setLabel(
                   event.target.value
                 );
@@ -979,18 +1056,15 @@ export default function NodeConfigPanel({
                 markChanged();
               }}
             />
-
           </Field>
 
           <Field label="Description">
-
             <textarea
               value={description}
               rows={3}
               maxLength={500}
               className={inputClass}
               onChange={(event) => {
-
                 setDescription(
                   event.target.value
                 );
@@ -998,21 +1072,17 @@ export default function NodeConfigPanel({
                 markChanged();
               }}
             />
-
           </Field>
-
         </div>
 
         <div className="border-t border-zinc-800" />
 
-        {/* =====================================
+        {/* ===================================
             MANUAL TRIGGER
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "manual_trigger" && (
-
           <div className="rounded-xl border border-blue-500/15 bg-blue-500/5 p-4">
-
             <p className="text-sm font-medium text-blue-400">
               Manual Trigger
             </p>
@@ -1021,26 +1091,25 @@ export default function NodeConfigPanel({
               Starts the workflow using JSON input
               provided when the workflow is executed.
             </p>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             SCHEDULE TRIGGER
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "schedule_trigger" && (
-
           <ScheduleTriggerConfig
             cronExpression={getConfigString(
               "cronExpression",
               "0 9 * * *"
             )}
+
             timezone={getConfigString(
               "timezone",
               "UTC"
             )}
+
             inputText={
               typeof config.input === "string"
                 ? config.input
@@ -1050,18 +1119,21 @@ export default function NodeConfigPanel({
                     2
                   )
             }
+
             onCronExpressionChange={(value) =>
               updateConfig(
                 "cronExpression",
                 value
               )
             }
+
             onTimezoneChange={(value) =>
               updateConfig(
                 "timezone",
                 value
               )
             }
+
             onInputTextChange={(value) =>
               updateConfig(
                 "input",
@@ -1069,47 +1141,37 @@ export default function NodeConfigPanel({
               )
             }
           />
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             WEBHOOK TRIGGER
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "webhook_trigger" && (
-
           <div className="space-y-4">
-
             <h3 className="flex items-center gap-2 text-sm font-medium text-teal-400">
-
               <ShieldCheck size={17} />
 
               Webhook Trigger Settings
-
             </h3>
 
             <div className="rounded-xl border border-teal-500/20 bg-teal-500/5 p-4">
-
               <p className="text-sm font-medium text-teal-400">
                 Automatic Workflow Execution
               </p>
 
               <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-
                 Start this workflow automatically
                 when an authenticated external
                 HTTP request reaches its webhook
                 endpoint.
-
               </p>
-
             </div>
 
             <Field
               label="Authentication Method"
               description="Choose how external applications authenticate webhook requests."
             >
-
               <select
                 className={inputClass}
                 value={getConfigString(
@@ -1123,7 +1185,6 @@ export default function NodeConfigPanel({
                   )
                 }
               >
-
                 <option value="secret_token">
                   Secret Token
                 </option>
@@ -1131,52 +1192,39 @@ export default function NodeConfigPanel({
                 <option value="hmac_sha256">
                   HMAC SHA-256
                 </option>
-
               </select>
-
             </Field>
 
             {getConfigString(
               "authentication",
               "secret_token"
             ) === "secret_token" ? (
-
               <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-
                 <p className="text-xs font-medium text-teal-400">
                   Required Request Headers
                 </p>
 
                 <div className="space-y-2 font-mono text-xs text-zinc-300">
-
                   <p>x-webhook-token</p>
 
                   <p>x-webhook-event-id</p>
 
                   <p>Content-Type: application/json</p>
-
                 </div>
 
                 <p className="text-[11px] leading-relaxed text-zinc-500">
-
                   The sender must provide the
                   generated webhook secret and
                   a unique event ID.
-
                 </p>
-
               </div>
-
             ) : (
-
               <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-
                 <p className="text-xs font-medium text-teal-400">
                   Required Request Headers
                 </p>
 
                 <div className="space-y-2 font-mono text-xs text-zinc-300">
-
                   <p>x-webhook-signature</p>
 
                   <p>x-webhook-timestamp</p>
@@ -1184,56 +1232,41 @@ export default function NodeConfigPanel({
                   <p>x-webhook-event-id</p>
 
                   <p>Content-Type: application/json</p>
-
                 </div>
 
                 <p className="text-[11px] leading-relaxed text-zinc-500">
-
                   The sender signs the timestamp,
                   event ID and raw request body
                   using the shared webhook secret.
-
                 </p>
 
                 <p className="text-[11px] leading-relaxed text-amber-400">
-
                   Signed timestamps must be within
                   five minutes of the server time.
-
                 </p>
-
               </div>
-
             )}
 
             <div className="space-y-2 rounded-xl border border-zinc-800 p-4">
-
               <p className="text-xs font-medium text-zinc-300">
                 Execution Behaviour
               </p>
 
               <p className="text-xs leading-relaxed text-zinc-500">
-
                 The receiver currently waits for
                 workflow execution and returns
                 its execution status.
-
               </p>
-
             </div>
 
             <div className="rounded-xl border border-emerald-500/15 bg-emerald-500/5 p-4">
-
               <p className="flex items-center gap-2 text-xs font-medium text-emerald-400">
-
                 <ShieldCheck size={15} />
 
                 Webhook Security
-
               </p>
 
               <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
-
                 Secrets are managed separately
                 and are never stored in the
                 workflow configuration.
@@ -1241,89 +1274,71 @@ export default function NodeConfigPanel({
                 Duplicate event IDs are blocked
                 during the configured retention
                 period.
-
               </p>
-
             </div>
 
             <p className="rounded-lg bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-500">
-
               Apply this configuration and save
               the workflow before registering a
               webhook endpoint.
 
               Endpoint management is available
               on the Webhooks page.
-
             </p>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             SLACK INTEGRATION
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "slack" && (
-
           <SlackConfig
             key={node.id}
             config={config}
             onChange={(nextConfig) => {
-
               setConfig(nextConfig);
 
               markChanged();
             }}
           />
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             EMAIL INTEGRATION
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "email" && (
-
           <EmailConfig
             key={node.id}
             config={config}
             onChange={(nextConfig) => {
-
               setConfig(nextConfig);
 
               markChanged();
             }}
           />
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             HTTP REQUEST INTEGRATION
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "http_request" && (
-
           <div className="space-y-4">
-
             <h3 className="flex items-center gap-2 text-sm font-medium text-sky-400">
-
               <Globe size={17} />
 
               HTTP Request Settings
-
             </h3>
 
             {/* HTTP Method */}
 
             <Field label="HTTP Method">
-
               <select
                 className={inputClass}
                 value={httpMethod}
                 onChange={(event) => {
-
                   const method =
                     event.target.value;
 
@@ -1337,20 +1352,15 @@ export default function NodeConfigPanel({
                   }
                 }}
               >
-
                 {httpMethods.map((method) => (
-
                   <option
                     key={method}
                     value={method}
                   >
                     {method}
                   </option>
-
                 ))}
-
               </select>
-
             </Field>
 
             {/* Request URL */}
@@ -1359,7 +1369,6 @@ export default function NodeConfigPanel({
               label="Request URL"
               description="Only public HTTPS destinations on port 443 are supported."
             >
-
               <input
                 type="url"
                 maxLength={2048}
@@ -1373,33 +1382,34 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
-            {/* NEW: Credential Selector */}
+            {/* Credential Selector */}
 
             <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
-
               <p className="flex items-center gap-2 text-xs font-medium text-emerald-400">
-
                 <ShieldCheck size={15} />
 
                 Authentication
-
               </p>
 
               <CredentialSelector
                 value={getConfigString(
                   "credentialId"
                 )}
+
                 allowedTypes={[
                   "api_key",
                   "bearer_token",
                   "basic_auth",
                 ]}
+
                 label="HTTP Authentication Credential"
+
                 required={false}
+
                 description="Select a saved credential or choose No Credential for public APIs."
+
                 onChange={(credentialId) =>
                   updateConfig(
                     "credentialId",
@@ -1409,13 +1419,11 @@ export default function NodeConfigPanel({
               />
 
               <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3">
-
                 <p className="text-xs font-medium text-zinc-300">
                   Authentication Security
                 </p>
 
                 <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
-
                   Authentication secrets are
                   resolved securely by the
                   backend during workflow
@@ -1428,11 +1436,8 @@ export default function NodeConfigPanel({
                   passwords or access tokens
                   directly in request headers
                   or URLs.
-
                 </p>
-
               </div>
-
             </div>
 
             {/* Request Headers */}
@@ -1441,14 +1446,12 @@ export default function NodeConfigPanel({
               label="Request Headers (JSON)"
               description='Use string values, for example: {"Accept": "application/json"}. Do not include secrets.'
             >
-
               <textarea
                 className={`${inputClass} font-mono`}
                 rows={5}
                 value={httpHeaders}
                 spellCheck={false}
                 onChange={(event) => {
-
                   setHttpHeaders(
                     event.target.value
                   );
@@ -1456,25 +1459,20 @@ export default function NodeConfigPanel({
                   markChanged();
                 }}
               />
-
             </Field>
 
             {/* HTTP Request Body */}
 
             {httpMethod !== "GET" && (
-
               <div className="space-y-4 rounded-xl border border-zinc-800 p-3">
-
                 <Field
                   label="Request Body"
                   description="Choose how the request body is constructed."
                 >
-
                   <select
                     className={inputClass}
                     value={httpBodyMode}
                     onChange={(event) => {
-
                       setHttpBodyMode(
                         event.target.value as HttpBodyMode
                       );
@@ -1482,7 +1480,6 @@ export default function NodeConfigPanel({
                       markChanged();
                     }}
                   >
-
                     <option value="none">
                       No Body
                     </option>
@@ -1494,25 +1491,20 @@ export default function NodeConfigPanel({
                     <option value="input">
                       Use Incoming Workflow Input
                     </option>
-
                   </select>
-
                 </Field>
 
                 {httpBodyMode === "static" && (
-
                   <Field
                     label="JSON Body"
                     description="Enter the JSON payload sent to the external API."
                   >
-
                     <textarea
                       className={`${inputClass} font-mono`}
                       rows={7}
                       value={httpBody}
                       spellCheck={false}
                       onChange={(event) => {
-
                         setHttpBody(
                           event.target.value
                         );
@@ -1520,36 +1512,24 @@ export default function NodeConfigPanel({
                         markChanged();
                       }}
                     />
-
                   </Field>
-
                 )}
 
                 {httpBodyMode === "input" && (
-
                   <p className="text-xs leading-relaxed text-amber-400">
-
                     Incoming workflow data will
                     be transmitted to the
                     configured external API.
-
                   </p>
-
                 )}
-
               </div>
-
             )}
 
             {httpMethod === "GET" && (
-
               <p className="rounded-lg bg-zinc-950 p-3 text-xs text-zinc-500">
-
                 GET requests do not include
                 a request body.
-
               </p>
-
             )}
 
             {/* HTTP Timeout */}
@@ -1558,7 +1538,6 @@ export default function NodeConfigPanel({
               label="Timeout (Milliseconds)"
               description="Allowed range: 1000–30000 milliseconds."
             >
-
               <input
                 type="number"
                 min={1000}
@@ -1576,13 +1555,11 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
             {/* Response Format */}
 
             <Field label="Response Format">
-
               <select
                 className={inputClass}
                 value={getConfigString(
@@ -1596,7 +1573,6 @@ export default function NodeConfigPanel({
                   )
                 }
               >
-
                 <option value="json">
                   JSON
                 </option>
@@ -1604,9 +1580,7 @@ export default function NodeConfigPanel({
                 <option value="text">
                   Plain Text
                 </option>
-
               </select>
-
             </Field>
 
             {/* Error Handling */}
@@ -1625,38 +1599,49 @@ export default function NodeConfigPanel({
               }
             />
 
+            {config.failOnHttpError === false &&
+              retryPolicy.enabled && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+                  <AlertCircle
+                    size={15}
+                    className="shrink-0 text-amber-400"
+                  />
+
+                  <p className="text-xs leading-relaxed text-amber-400">
+                    Unsuccessful HTTP status codes
+                    will be returned as workflow data
+                    instead of triggering automatic
+                    retries. Eligible network failures
+                    and request timeouts may still
+                    be retried.
+                  </p>
+                </div>
+              )}
+
             {/* Security Notice */}
 
             <div className="rounded-xl border border-sky-500/15 bg-sky-500/5 p-3">
-
               <p className="text-xs font-medium text-sky-400">
                 Request Security
               </p>
 
               <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
-
                 The backend validates public
                 destinations, verifies TLS
                 certificates, blocks redirects
                 and limits request and response
                 sizes.
-
               </p>
-
             </div>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             AI AGENT
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "ai_agent" && (
-
           <div className="space-y-4">
-
             <h3 className="text-sm font-medium text-violet-400">
               AI Agent Settings
             </h3>
@@ -1665,7 +1650,6 @@ export default function NodeConfigPanel({
               label="System Prompt"
               description="Defines the AI agent's role and behavior."
             >
-
               <textarea
                 className={inputClass}
                 rows={5}
@@ -1680,14 +1664,12 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
             <Field
               label="Instruction"
               description="Task performed on incoming workflow data."
             >
-
               <textarea
                 className={inputClass}
                 rows={5}
@@ -1702,11 +1684,9 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
             <Field label="Output Format">
-
               <select
                 className={inputClass}
                 value={getConfigString(
@@ -1720,7 +1700,6 @@ export default function NodeConfigPanel({
                   )
                 }
               >
-
                 <option value="text">
                   Plain Text
                 </option>
@@ -1728,16 +1707,13 @@ export default function NodeConfigPanel({
                 <option value="json">
                   JSON Object
                 </option>
-
               </select>
-
             </Field>
 
             <Field
               label="Input Field (Optional)"
               description="Leave empty to process the complete incoming input."
             >
-
               <input
                 className={inputClass}
                 placeholder="Example: complaint"
@@ -1751,7 +1727,6 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
             <Toggle
@@ -1767,19 +1742,15 @@ export default function NodeConfigPanel({
                 )
               }
             />
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             CONDITION
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "condition" && (
-
           <div className="space-y-4">
-
             <h3 className="text-sm font-medium text-amber-400">
               Condition Settings
             </h3>
@@ -1788,7 +1759,6 @@ export default function NodeConfigPanel({
               label="Field Path"
               description="Leave empty to compare the entire input."
             >
-
               <input
                 className={inputClass}
                 placeholder="Example: priority"
@@ -1800,11 +1770,9 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
             <Field label="Comparison Operator">
-
               <select
                 className={inputClass}
                 value={operator}
@@ -1815,38 +1783,30 @@ export default function NodeConfigPanel({
                   )
                 }
               >
-
                 {conditionOperators.map(
                   (item) => (
-
                     <option
                       key={item.value}
                       value={item.value}
                     >
                       {item.label}
                     </option>
-
                   )
                 )}
-
               </select>
-
             </Field>
 
             {operator !== "exists" &&
               operator !== "not_exists" && (
-
                 <Field
                   label="Comparison Value (JSON)"
                   description={'Examples: "high", 5000, true.'}
                 >
-
                   <textarea
                     className={`${inputClass} font-mono`}
                     rows={3}
                     value={conditionValue}
                     onChange={(event) => {
-
                       setConditionValue(
                         event.target.value
                       );
@@ -1854,15 +1814,11 @@ export default function NodeConfigPanel({
                       markChanged();
                     }}
                   />
-
                 </Field>
-
               )}
 
             <div className="grid grid-cols-2 gap-3">
-
               <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
-
                 <p className="text-xs font-medium text-emerald-400">
                   TRUE Branch
                 </p>
@@ -1870,11 +1826,9 @@ export default function NodeConfigPanel({
                 <p className="mt-1 text-xs text-zinc-500">
                   Condition matches
                 </p>
-
               </div>
 
               <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-3">
-
                 <p className="text-xs font-medium text-red-400">
                   FALSE Branch
                 </p>
@@ -1882,29 +1836,22 @@ export default function NodeConfigPanel({
                 <p className="mt-1 text-xs text-zinc-500">
                   Condition does not match
                 </p>
-
               </div>
-
             </div>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             TRANSFORM
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "transform" && (
-
           <div className="space-y-4">
-
             <h3 className="text-sm font-medium text-cyan-400">
               Transform Settings
             </h3>
 
             <Field label="Operation">
-
               <select
                 className={inputClass}
                 value={operation}
@@ -1915,48 +1862,36 @@ export default function NodeConfigPanel({
                   )
                 }
               >
-
                 {transformOperations.map(
                   (item) => (
-
                     <option
                       key={item.value}
                       value={item.value}
                     >
                       {item.label}
                     </option>
-
                   )
                 )}
-
               </select>
-
             </Field>
 
             {operation === "passthrough" && (
-
               <p className="rounded-lg bg-zinc-950 p-3 text-xs text-zinc-400">
-
                 Incoming data is returned
                 unchanged.
-
               </p>
-
             )}
 
             {operation === "pick" && (
-
               <Field
                 label="Fields"
                 description="Separate property names using commas."
               >
-
                 <input
                   className={inputClass}
                   value={pickFields}
                   placeholder="name, email, priority"
                   onChange={(event) => {
-
                     setPickFields(
                       event.target.value
                     );
@@ -1964,24 +1899,19 @@ export default function NodeConfigPanel({
                     markChanged();
                   }}
                 />
-
               </Field>
-
             )}
 
             {operation === "merge" && (
-
               <Field
                 label="Values to Merge (JSON)"
                 description="Adds or replaces properties in incoming data."
               >
-
                 <textarea
                   className={`${inputClass} font-mono`}
                   rows={7}
                   value={mergeValues}
                   onChange={(event) => {
-
                     setMergeValues(
                       event.target.value
                     );
@@ -1989,9 +1919,7 @@ export default function NodeConfigPanel({
                     markChanged();
                   }}
                 />
-
               </Field>
-
             )}
 
             {[
@@ -1999,16 +1927,14 @@ export default function NodeConfigPanel({
               "lowercase",
               "count",
             ].includes(operation) && (
-
               <Field
                 label="Field Path"
                 description="Leave empty to operate on the complete input."
               >
-
                 <input
                   className={inputClass}
-                  value={getConfigString("field")}
                   placeholder="Example: name"
+                  value={getConfigString("field")}
                   onChange={(event) =>
                     updateConfig(
                       "field",
@@ -2016,23 +1942,17 @@ export default function NodeConfigPanel({
                     )
                   }
                 />
-
               </Field>
-
             )}
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             DELAY
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "delay" && (
-
           <div className="space-y-4">
-
             <h3 className="text-sm font-medium text-orange-400">
               Delay Settings
             </h3>
@@ -2041,7 +1961,6 @@ export default function NodeConfigPanel({
               label="Duration (Milliseconds)"
               description="Allowed range: 0–30000 milliseconds."
             >
-
               <input
                 type="number"
                 min={0}
@@ -2059,39 +1978,30 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
 
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-
               <p className="text-xs text-zinc-500">
                 Delay in seconds
               </p>
 
               <p className="mt-2 text-2xl font-semibold text-orange-400">
-
                 {(
                   Number(
                     config.durationMs ?? 1000
                   ) / 1000
                 ).toFixed(2)}s
-
               </p>
-
             </div>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             OUTPUT
-        ===================================== */}
+        ==================================== */}
 
         {nodeType === "output" && (
-
           <div className="space-y-4">
-
             <h3 className="text-sm font-medium text-emerald-400">
               Output Settings
             </h3>
@@ -2100,7 +2010,6 @@ export default function NodeConfigPanel({
               label="Output Field (Optional)"
               description="Leave empty to return the complete result."
             >
-
               <input
                 className={inputClass}
                 placeholder="Example: body"
@@ -2112,61 +2021,67 @@ export default function NodeConfigPanel({
                   )
                 }
               />
-
             </Field>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
+            RETRY CONFIGURATION
+        ==================================== */}
+
+        <div className="border-t border-zinc-800" />
+
+        <RetryConfig
+          nodeType={nodeType}
+          config={retryPreviewConfig}
+          value={retryPolicy}
+          onChange={updateRetryPolicy}
+        />
+
+        <p className="text-[11px] leading-relaxed text-zinc-500">
+          Retry settings apply only to this node.
+          Apply the configuration and save the
+          workflow to persist your changes.
+        </p>
+
+        {/* ===================================
             VALIDATION ERROR
-        ===================================== */}
+        ==================================== */}
 
         {error && (
-
           <div
             role="alert"
             className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300"
           >
-
             <AlertCircle
               size={17}
               className="shrink-0"
             />
 
             <span className="whitespace-pre-line wrap-break-word">
-
               {error}
-
             </span>
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             SUCCESS MESSAGE
-        ===================================== */}
+        ==================================== */}
 
         {saved && (
-
           <div
             role="status"
             className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-300"
           >
-
             <CheckCircle2 size={17} />
 
             Configuration applied to canvas.
-
           </div>
-
         )}
 
-        {/* =====================================
+        {/* ===================================
             APPLIED JSON PREVIEW
-        ===================================== */}
+        ==================================== */}
 
         <button
           type="button"
@@ -2177,47 +2092,46 @@ export default function NodeConfigPanel({
           }
           className="flex items-center gap-2 text-xs text-zinc-400 hover:text-white"
         >
-
           <FileJson size={16} />
 
           {showJson
             ? "Hide Applied JSON"
             : "View Applied JSON"}
-
         </button>
 
         {showJson && (
-
           <pre className="max-h-64 overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-xs text-emerald-300">
-
             {JSON.stringify(
-              node.data.config,
+              {
+                config: node.data.config,
+
+                ...(node.data.retryPolicy !== undefined
+                  ? {
+                      retryPolicy:
+                        node.data.retryPolicy,
+                    }
+                  : {}),
+              },
               null,
               2
             )}
-
           </pre>
-
         )}
-
       </div>
 
       {/* =====================================
           FOOTER ACTIONS
-      ===================================== */}
+      ====================================== */}
 
       <div className="flex flex-wrap items-center gap-3 border-t border-zinc-800 p-5">
-
         <button
           type="button"
           onClick={handleReset}
           className="flex items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 py-2.5 text-xs text-zinc-400 hover:bg-zinc-800"
         >
-
           <RotateCcw size={15} />
 
           Reset
-
         </button>
 
         <button
@@ -2225,15 +2139,11 @@ export default function NodeConfigPanel({
           onClick={handleSave}
           className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-violet-500"
         >
-
           <Save size={16} />
 
           Apply Configuration
-
         </button>
-
       </div>
-
     </section>
   );
 }

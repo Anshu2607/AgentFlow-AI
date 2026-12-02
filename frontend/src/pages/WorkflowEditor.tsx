@@ -1,3 +1,5 @@
+import type { EditorNodeConfigurationUpdate } from "../features/workflow-editor/editor.types";
+
 import {
   useState,
   useCallback,
@@ -737,11 +739,7 @@ function WorkflowEditorCanvas({
   const handleUpdateNode = useCallback(
     (
       nodeId: string,
-      updatedData: {
-        label: string;
-        description: string;
-        config: Record<string, unknown>;
-      }
+      updatedData: EditorNodeConfigurationUpdate
     ) => {
       if (isLocked) return;
 
@@ -755,6 +753,9 @@ function WorkflowEditorCanvas({
                   label: updatedData.label,
                   description: updatedData.description,
                   config: structuredClone(updatedData.config),
+                  retryPolicy: updatedData.retryPolicy
+                    ? structuredClone(updatedData.retryPolicy)
+                    : undefined,
                   hasError: false,
                 },
               }
@@ -2257,3 +2258,4 @@ export default function WorkflowEditor() {
     </ReactFlowProvider>
   );
 }
+

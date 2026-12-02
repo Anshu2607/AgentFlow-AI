@@ -1,9 +1,19 @@
-import type { LucideIcon } from "lucide-react";
+import type {
+  LucideIcon,
+} from "lucide-react";
 
 import type {
   WorkflowNode,
   WorkflowEdge,
 } from "../../types/workflow.types";
+
+import type {
+  RetryPolicy,
+} from "../../types/retry.types";
+
+// ==========================================
+// EDITOR NODE TYPES
+// ==========================================
 
 export type EditorNodeType =
   | "manual_trigger"
@@ -18,6 +28,10 @@ export type EditorNodeType =
   | "delay"
   | "output";
 
+// ==========================================
+// NODE CATEGORIES
+// ==========================================
+
 export type NodeCategory =
   | "trigger"
   | "intelligence"
@@ -27,7 +41,9 @@ export type NodeCategory =
   | "utility"
   | "output";
 
-// Webhook configuration.
+// ==========================================
+// WEBHOOK CONFIGURATION
+// ==========================================
 
 export type WebhookAuthentication =
   | "secret_token"
@@ -35,18 +51,25 @@ export type WebhookAuthentication =
 
 export interface WebhookTriggerConfig {
   authentication: WebhookAuthentication;
+
   responseMode: "accepted";
 }
 
-// Schedule configuration.
+// ==========================================
+// SCHEDULE CONFIGURATION
+// ==========================================
 
 export interface ScheduleTriggerConfig {
   cronExpression: string;
+
   timezone: string;
+
   input: Record<string, unknown>;
 }
 
-// Email integration configuration.
+// ==========================================
+// EMAIL CONFIGURATION
+// ==========================================
 
 export type EmailFormat =
   | "text"
@@ -60,15 +83,19 @@ export interface EmailNodeConfig {
   credentialId: string;
 
   to: string[];
+
   cc: string[];
+
   bcc: string[];
 
   toField?: string;
 
   subject: string;
+
   subjectField?: string;
 
   body: string;
+
   bodyField?: string;
 
   format: EmailFormat;
@@ -76,7 +103,9 @@ export interface EmailNodeConfig {
   timeoutMs: number;
 }
 
-// Slack integration configuration.
+// ==========================================
+// SLACK CONFIGURATION
+// ==========================================
 
 export type SlackMessageFormat =
   | "text"
@@ -100,7 +129,9 @@ export interface SlackNodeConfig {
   timeoutMs: number;
 }
 
-// Node library definition.
+// ==========================================
+// NODE LIBRARY DEFINITION
+// ==========================================
 
 export interface EditorNodeDefinition {
   type: EditorNodeType;
@@ -117,15 +148,43 @@ export interface EditorNodeDefinition {
 
   defaultConfig: Record<string, unknown>;
 
+  // Optional retry defaults for future
+  // node library configurations.
+
+  defaultRetryPolicy?: RetryPolicy;
+
   hasInput: boolean;
 
   hasOutput: boolean;
 }
 
+// ==========================================
+// EDITOR NODE POSITION
+// ==========================================
+
 export interface EditorPosition {
   x: number;
+
   y: number;
 }
+
+// ==========================================
+// NODE CONFIGURATION UPDATE
+// ==========================================
+
+export interface EditorNodeConfigurationUpdate {
+  label: string;
+
+  description: string;
+
+  config: Record<string, unknown>;
+
+  retryPolicy?: RetryPolicy;
+}
+
+// ==========================================
+// EDITOR WORKFLOW
+// ==========================================
 
 export interface EditorWorkflow {
   id: string | null;
@@ -143,6 +202,10 @@ export interface EditorWorkflow {
   version: number;
 }
 
+// ==========================================
+// VALIDATION ISSUE
+// ==========================================
+
 export interface EditorValidationIssue {
   severity: "error" | "warning";
 
@@ -153,6 +216,10 @@ export interface EditorValidationIssue {
   edgeId?: string;
 }
 
+// ==========================================
+// VALIDATION RESULT
+// ==========================================
+
 export interface EditorValidationResult {
   valid: boolean;
 
@@ -161,17 +228,29 @@ export interface EditorValidationResult {
   warnings: EditorValidationIssue[];
 }
 
+// ==========================================
+// EDITOR HISTORY SNAPSHOT
+// ==========================================
+
 export interface EditorHistorySnapshot {
   nodes: WorkflowNode[];
 
   edges: WorkflowEdge[];
 }
 
+// ==========================================
+// EDITOR SELECTION
+// ==========================================
+
 export interface EditorSelection {
   nodeId: string | null;
 
   edgeId: string | null;
 }
+
+// ==========================================
+// EDITOR SAVE STATUS
+// ==========================================
 
 export type EditorSaveStatus =
   | "idle"
