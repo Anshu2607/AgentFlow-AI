@@ -7,22 +7,30 @@ import {
   Navigate,
 } from "react-router-dom";
 
-// Layouts
+// ==========================================
+// LAYOUTS
+// ==========================================
 
 import DashboardLayout from "./layouts/DashboardLayout";
 import AuthLayout from "./layouts/AuthLayout";
 
-// Route Protection
+// ==========================================
+// ROUTE PROTECTION
+// ==========================================
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import PublicRoute from "./components/PublicRoute";
 
-// Authentication Pages
+// ==========================================
+// AUTHENTICATION PAGES
+// ==========================================
 
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 
-// Application Pages
+// ==========================================
+// APPLICATION PAGES
+// ==========================================
 
 import Dashboard from "./pages/Dashboard";
 import Workflows from "./pages/Workflows";
@@ -33,11 +41,18 @@ import Webhooks from "./pages/Webhooks";
 import Schedules from "./pages/Schedules";
 import Credentials from "./pages/Credentials";
 import Integrations from "./pages/Integrations";
+import Analytics from "./pages/Analytics";
 import ComingSoon from "./pages/ComingSoon";
 
-// Authentication Store
+// ==========================================
+// AUTHENTICATION STORE
+// ==========================================
 
 import { useAuthStore } from "./store/auth.store";
+
+// ==========================================
+// MAIN APPLICATION
+// ==========================================
 
 export default function App() {
 
@@ -158,16 +173,11 @@ export default function App() {
               element={<Credentials />}
             />
 
-            {/* Analytics */}
+            {/* Analytics Dashboard */}
 
             <Route
               path="/analytics"
-              element={
-                <ComingSoon
-                  title="Analytics"
-                  description="Monitor workflow performance, execution trends and automation metrics."
-                />
-              }
+              element={<Analytics />}
             />
 
             {/* Settings */}

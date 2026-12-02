@@ -16,6 +16,7 @@ import credentialRoutes from "./routes/credential.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 import webhookPublicRoutes from "./routes/webhook-public.routes.js";
 import scheduleRoutes from "./routes/schedule.routes.js";
+import analyticsRoutes from "./routes/analytics.routes.js";
 
 import {
   validateEncryptionConfiguration,
@@ -26,13 +27,21 @@ import {
   errorHandler,
 } from "./middleware/error.middleware.js";
 
-// Validate encryption configuration.
+// ==========================================
+// VALIDATE ENCRYPTION CONFIGURATION
+// ==========================================
 
 validateEncryptionConfiguration();
 
+// ==========================================
+// EXPRESS APPLICATION
+// ==========================================
+
 const app = express();
 
-// Security middleware.
+// ==========================================
+// SECURITY MIDDLEWARE
+// ==========================================
 
 app.use(helmet());
 
@@ -43,8 +52,10 @@ app.use(
   })
 );
 
-// Public webhook routes.
-//
+// ==========================================
+// PUBLIC WEBHOOK ROUTES
+// ==========================================
+
 // Mount before express.json() to preserve
 // the original raw webhook payload.
 
@@ -53,7 +64,9 @@ app.use(
   webhookPublicRoutes
 );
 
-// Standard request parsing.
+// ==========================================
+// STANDARD REQUEST PARSING
+// ==========================================
 
 app.use(
   express.json({
@@ -70,7 +83,9 @@ app.use(
 
 app.use(cookieParser());
 
-// Request logging.
+// ==========================================
+// REQUEST LOGGING
+// ==========================================
 
 app.use(
   morgan(
@@ -80,7 +95,9 @@ app.use(
   )
 );
 
-// Root endpoint.
+// ==========================================
+// ROOT ENDPOINT
+// ==========================================
 
 app.get("/", (_req, res) => {
 
@@ -94,61 +111,106 @@ app.get("/", (_req, res) => {
   });
 });
 
-// Existing API routes.
+// ==========================================
+// HEALTH ROUTES
+// ==========================================
 
 app.use(
   "/api/health",
   healthRoutes
 );
 
+// ==========================================
+// AUTHENTICATION ROUTES
+// ==========================================
+
 app.use(
   "/api/auth",
   authRoutes
 );
+
+// ==========================================
+// WORKFLOW ROUTES
+// ==========================================
 
 app.use(
   "/api/workflows",
   workflowRoutes
 );
 
+// ==========================================
+// EXECUTION ROUTES
+// ==========================================
+
 app.use(
   "/api/executions",
   executionRoutes
 );
+
+// ==========================================
+// DASHBOARD ROUTES
+// ==========================================
 
 app.use(
   "/api/dashboard",
   dashboardRoutes
 );
 
+// ==========================================
+// AI GENERATION ROUTES
+// ==========================================
+
 app.use(
   "/api/ai",
   generationRoutes
 );
+
+// ==========================================
+// CREDENTIAL MANAGEMENT ROUTES
+// ==========================================
 
 app.use(
   "/api/credentials",
   credentialRoutes
 );
 
-// Protected webhook management routes.
+// ==========================================
+// PROTECTED WEBHOOK MANAGEMENT ROUTES
+// ==========================================
 
 app.use(
   "/api/webhooks",
   webhookRoutes
 );
 
-// Protected schedule management routes.
+// ==========================================
+// PROTECTED SCHEDULE MANAGEMENT ROUTES
+// ==========================================
 
 app.use(
   "/api/schedules",
   scheduleRoutes
 );
 
-// Global error handling.
+// ==========================================
+// PROTECTED ANALYTICS ROUTES
+// ==========================================
+
+app.use(
+  "/api/analytics",
+  analyticsRoutes
+);
+
+// ==========================================
+// GLOBAL ERROR HANDLING
+// ==========================================
 
 app.use(notFoundHandler);
 
 app.use(errorHandler);
+
+// ==========================================
+// EXPORT APPLICATION
+// ==========================================
 
 export default app;
