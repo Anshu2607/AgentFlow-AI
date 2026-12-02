@@ -5,11 +5,20 @@ import {
   Braces,
 } from "lucide-react";
 
-import { validateEmailConfig } from "../utils/email-validator";
+import {
+  validateEmailConfig,
+} from "../utils/email-validator";
+
+import CredentialSelector
+  from "../../credentials/components/CredentialSelector";
 
 interface EmailConfigProps {
   config: Record<string, unknown>;
-  onChange: (config: Record<string, unknown>) => void;
+
+  onChange: (
+    config: Record<string, unknown>
+  ) => void;
+
   disabled?: boolean;
 }
 
@@ -31,9 +40,11 @@ const getRecipientText = (
   value: unknown
 ): string => {
   return Array.isArray(value)
-    ? value.filter(
-        (item) => typeof item === "string"
-      ).join(", ")
+    ? value
+        .filter(
+          (item) => typeof item === "string"
+        )
+        .join(", ")
     : "";
 };
 
@@ -48,7 +59,9 @@ const parseRecipients = (
 
 interface ModeSelectorProps {
   mode: InputMode;
+
   onChange: (mode: InputMode) => void;
+
   disabled?: boolean;
 }
 
@@ -68,8 +81,9 @@ function ModeSelector({
             key={option}
             type="button"
             disabled={disabled}
+            aria-pressed={mode === option}
             onClick={() => onChange(option)}
-            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50 ${
               mode === option
                 ? "border-teal-500/50 bg-teal-500/10 text-teal-400"
                 : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
@@ -87,6 +101,7 @@ function ModeSelector({
               : "Dynamic Input"}
 
           </button>
+
         )
       )}
 
@@ -123,7 +138,6 @@ export default function EmailConfig({
   const update = (
     changes: Record<string, unknown>
   ) => {
-
     onChange({
       ...config,
       ...changes,
@@ -135,11 +149,18 @@ export default function EmailConfig({
     mode: InputMode
   ) => {
 
-    const next = {
-      ...config,
-    };
+    const next = { ...config };
 
     const fieldKey = `${field}Field`;
+
+    const currentMode: InputMode =
+      typeof config[fieldKey] === "string"
+        ? "dynamic"
+        : "static";
+
+    if (currentMode === mode) {
+      return;
+    }
 
     if (mode === "dynamic") {
 
@@ -164,7 +185,7 @@ export default function EmailConfig({
   return (
     <div className="space-y-5">
 
-      {/* Email integration header */}
+      {/* Integration header */}
 
       <div className="flex items-center gap-3 rounded-xl border border-teal-500/20 bg-teal-500/5 p-3">
 
@@ -188,43 +209,19 @@ export default function EmailConfig({
 
       </div>
 
-      {/* SMTP credential */}
+      {/* SMTP credential selector */}
 
-      <div className="space-y-2">
-
-        <label className="flex items-center gap-2 text-xs font-medium text-zinc-300">
-
-          <ShieldCheck
-            size={14}
-            className="text-teal-400"
-          />
-
-          SMTP Credential ID
-
-        </label>
-
-        <input
-          type="text"
-          disabled={disabled}
-          value={getString(config.credentialId)}
-          placeholder="Enter SMTP credential ID"
-          className={inputClass}
-          maxLength={24}
-          autoComplete="off"
-          onChange={(event) =>
-            update({
-              credentialId:
-                event.target.value.trim(),
-            })
-          }
-        />
-
-        <p className="text-[11px] leading-relaxed text-zinc-500">
-          Reference an existing encrypted SMTP credential.
-          Never enter your SMTP password here.
-        </p>
-
-      </div>
+      <CredentialSelector
+        value={getString(config.credentialId)}
+        allowedTypes={["smtp"]}
+        label="SMTP Credential"
+        required
+        disabled={disabled}
+        description="Select an active SMTP credential belonging to your account."
+        onChange={(credentialId) =>
+          update({ credentialId })
+        }
+      />
 
       {/* Primary recipients */}
 
@@ -262,6 +259,7 @@ export default function EmailConfig({
             disabled={disabled}
             value={getString(config.toField)}
             placeholder="customer.email"
+            maxLength={200}
             className={inputClass}
             onChange={(event) =>
               update({
@@ -391,12 +389,13 @@ export default function EmailConfig({
                 key={option}
                 type="button"
                 disabled={disabled}
+                aria-pressed={format === option}
                 onClick={() =>
                   update({
                     format: option,
                   })
                 }
-                className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors ${
+                className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                   format === option
                     ? "border-teal-500/50 bg-teal-500/10 text-teal-400"
                     : "border-zinc-800 bg-zinc-950 text-zinc-400"
@@ -408,6 +407,7 @@ export default function EmailConfig({
                   : "HTML"}
 
               </button>
+
             )
           )}
 
@@ -504,17 +504,29 @@ export default function EmailConfig({
           }
         >
 
-          <option value="5000">5 seconds</option>
+          <option value="5000">
+            5 seconds
+          </option>
 
-          <option value="10000">10 seconds</option>
+          <option value="10000">
+            10 seconds
+          </option>
 
-          <option value="15000">15 seconds</option>
+          <option value="15000">
+            15 seconds
+          </option>
 
-          <option value="20000">20 seconds</option>
+          <option value="20000">
+            20 seconds
+          </option>
 
-          <option value="25000">25 seconds</option>
+          <option value="25000">
+            25 seconds
+          </option>
 
-          <option value="30000">30 seconds</option>
+          <option value="30000">
+            30 seconds
+          </option>
 
         </select>
 
@@ -538,7 +550,7 @@ export default function EmailConfig({
           <p className="text-[11px] leading-relaxed text-zinc-500">
             SMTP credentials are encrypted. TLS is mandatory.
             A maximum of 10 recipients is permitted per email.
-            Automatic retries are disabled to prevent duplicate
+            Automatic retries are disabled to reduce duplicate
             messages.
           </p>
 
@@ -562,9 +574,7 @@ export default function EmailConfig({
               key={`${index}-${error}`}
               className="text-[11px] leading-relaxed text-amber-300/80"
             >
-
               • {error}
-
             </p>
 
           ))}
@@ -581,7 +591,7 @@ export default function EmailConfig({
           />
 
           <p className="text-xs font-medium text-emerald-400">
-            Email configuration is valid.
+            Email configuration format is valid.
           </p>
 
         </div>
@@ -594,8 +604,11 @@ export default function EmailConfig({
 
 interface RecipientInputProps {
   value: string;
+
   placeholder: string;
+
   disabled: boolean;
+
   onChange: (value: string) => void;
 }
 

@@ -12,6 +12,7 @@ export type EditorNodeType =
   | "ai_agent"
   | "http_request"
   | "email"
+  | "slack"
   | "condition"
   | "transform"
   | "delay"
@@ -26,6 +27,8 @@ export type NodeCategory =
   | "utility"
   | "output";
 
+// Webhook configuration.
+
 export type WebhookAuthentication =
   | "secret_token"
   | "hmac_sha256";
@@ -34,6 +37,8 @@ export interface WebhookTriggerConfig {
   authentication: WebhookAuthentication;
   responseMode: "accepted";
 }
+
+// Schedule configuration.
 
 export interface ScheduleTriggerConfig {
   cronExpression: string;
@@ -70,6 +75,32 @@ export interface EmailNodeConfig {
 
   timeoutMs: number;
 }
+
+// Slack integration configuration.
+
+export type SlackMessageFormat =
+  | "text"
+  | "mrkdwn";
+
+export type SlackInputMode =
+  | "static"
+  | "dynamic";
+
+export interface SlackNodeConfig {
+  credentialId: string;
+
+  channelId: string;
+
+  message: string;
+
+  messageField?: string;
+
+  format: SlackMessageFormat;
+
+  timeoutMs: number;
+}
+
+// Node library definition.
 
 export interface EditorNodeDefinition {
   type: EditorNodeType;

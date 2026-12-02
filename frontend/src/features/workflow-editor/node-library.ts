@@ -8,6 +8,7 @@ import {
   Clock3,
   Database,
   Mail,
+  MessageSquare,
 } from "lucide-react";
 
 import type {
@@ -134,6 +135,27 @@ export const nodeLibrary: EditorNodeDefinition[] = [
       body: "",
       format: "text",
       timeoutMs: 20000,
+    },
+    hasInput: true,
+    hasOutput: true,
+  },
+
+  // Slack Integration
+
+  {
+    type: "slack",
+    label: "Send Slack Message",
+    description:
+      "Send automated notifications, alerts and AI-generated messages to Slack channels.",
+    category: "integration",
+    icon: MessageSquare,
+    color: "#c084fc",
+    defaultConfig: {
+      credentialId: "",
+      channelId: "",
+      message: "",
+      format: "text",
+      timeoutMs: 10000,
     },
     hasInput: true,
     hasOutput: true,

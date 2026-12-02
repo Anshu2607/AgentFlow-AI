@@ -5,6 +5,7 @@ export type NodeType =
   | "ai_agent"
   | "http_request"
   | "email"
+  | "slack"
   | "condition"
   | "transform"
   | "delay"

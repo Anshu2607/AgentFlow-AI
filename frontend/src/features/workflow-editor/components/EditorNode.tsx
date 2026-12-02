@@ -260,6 +260,126 @@ function EmailSummary({
   );
 }
 
+function SlackSummary({
+  config,
+}: {
+  config: Record<string, unknown>;
+}) {
+
+  const hasCredential =
+    typeof config.credentialId === "string" &&
+    /^[a-fA-F0-9]{24}$/.test(config.credentialId);
+
+  const channelId =
+    typeof config.channelId === "string" &&
+    config.channelId.trim()
+      ? config.channelId
+      : "Not configured";
+
+  const isDynamic =
+    typeof config.messageField === "string" &&
+    config.messageField.trim().length > 0;
+
+  const format =
+    !isDynamic && config.format === "mrkdwn"
+      ? "Markdown"
+      : "Plain Text";
+
+  return (
+    <div className="space-y-2.5">
+
+      <div className="flex items-center justify-between gap-2 text-[10px]">
+
+        <span className="shrink-0 text-zinc-500">
+          Channel
+        </span>
+
+        <span
+          title={channelId}
+          className="min-w-0 truncate text-zinc-300"
+        >
+          {channelId}
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Credential
+        </span>
+
+        <span className="flex items-center gap-1">
+
+          {hasCredential ? (
+
+            <>
+              <ShieldCheck
+                size={12}
+                className="text-emerald-400"
+              />
+
+              <span className="text-emerald-400">
+                Configured
+              </span>
+            </>
+
+          ) : (
+
+            <span className="text-amber-400">
+              Required
+            </span>
+
+          )}
+
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Message Source
+        </span>
+
+        <span className="text-zinc-300">
+
+          {isDynamic
+            ? "Dynamic Input"
+            : "Static Value"}
+
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Format
+        </span>
+
+        <span className="text-zinc-300">
+          {format}
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Timeout
+        </span>
+
+        <span className="text-zinc-300">
+          {String(config.timeoutMs ?? 10000)} ms
+        </span>
+
+      </div>
+
+    </div>
+  );
+}
+
 export default function EditorNode({
   id,
   data,
@@ -292,6 +412,9 @@ export default function EditorNode({
 
   const isEmail =
     data.nodeType === "email";
+
+  const isSlack =
+    data.nodeType === "slack";
 
   const layoutDirection =
     data.layoutDirection ?? "TB";
@@ -471,7 +594,13 @@ export default function EditorNode({
 
       <div className="border-t border-zinc-800 px-4 py-3">
 
-        {isEmail ? (
+        {isSlack ? (
+
+          <SlackSummary
+            config={data.config}
+          />
+
+        ) : isEmail ? (
 
           <EmailSummary
             config={data.config}
@@ -571,3 +700,4 @@ export default function EditorNode({
     </div>
   );
 }
+

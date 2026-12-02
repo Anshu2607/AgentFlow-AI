@@ -10,7 +10,11 @@ import {
   emailIntegrationProvider,
 } from "../providers/email/email.provider.js";
 
-// Register supported external integration providers.
+import {
+  slackIntegrationProvider,
+} from "../providers/slack/slack.provider.js";
+
+// Register supported external integrations.
 
 export const registerIntegrations = (): void => {
 
@@ -31,15 +35,23 @@ export const registerIntegrations = (): void => {
       emailIntegrationProvider
     );
   }
+
+  // Slack integration.
+
+  if (!integrationRegistry.has("slack")) {
+
+    integrationRegistry.register(
+      slackIntegrationProvider
+    );
+  }
 };
 
-// Return registered integration provider names.
+// Return registered integration providers.
 
 export const getRegisteredIntegrations = () => {
 
   return integrationRegistry
     .getAllDefinitions()
-
     .map(
       (definition) => definition.provider
     );

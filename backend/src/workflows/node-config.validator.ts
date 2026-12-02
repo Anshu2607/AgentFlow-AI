@@ -18,6 +18,10 @@ import {
 } from "../integrations/providers/email/email.validator.js";
 
 import {
+  slackConfigSchema,
+} from "../integrations/providers/slack/slack.validator.js";
+
+import {
   webhookTriggerConfigSchema,
 } from "../triggers/webhook/webhook.validator.js";
 
@@ -243,6 +247,11 @@ const configSchemas =
     [
       NodeType.EMAIL,
       emailConfigSchema,
+    ],
+
+    [
+      NodeType.SLACK,
+      slackConfigSchema,
     ],
 
   ]);

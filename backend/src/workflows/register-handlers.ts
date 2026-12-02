@@ -45,6 +45,10 @@ import {
   emailHandler,
 } from "./handlers/email.handler.js";
 
+import {
+  slackHandler,
+} from "./handlers/slack.handler.js";
+
 export const registerNodeHandlers = (): void => {
 
   // Initialize external integration providers.
@@ -105,6 +109,11 @@ export const registerNodeHandlers = (): void => {
       handler: emailHandler,
     },
 
+    {
+      type: NodeType.SLACK,
+      handler: slackHandler,
+    },
+
   ];
 
   // Register handlers without duplication.
@@ -119,8 +128,6 @@ export const registerNodeHandlers = (): void => {
       );
     }
   }
-
-  // Display registered integrations.
 
   console.log(
     "Registered integration providers:",

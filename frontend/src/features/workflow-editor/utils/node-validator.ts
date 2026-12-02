@@ -1,3 +1,5 @@
+import { validateSlackConfig } from "./slack-validator";
+
 import { validateEmailConfig } from "./email-validator";
 
 import type {
@@ -614,6 +616,16 @@ export const validateEditorNode = (
 
     // HTTP Request.
 
+    case "slack": {
+
+      const slackErrors =
+        validateSlackConfig(config);
+
+      slackErrors.forEach(addError);
+
+      break;
+    }
+
     case "email": {
 
       const emailErrors =
@@ -1017,5 +1029,6 @@ export const validateScheduleTriggerConfig = (
 
   return errors;
 };
+
 
 

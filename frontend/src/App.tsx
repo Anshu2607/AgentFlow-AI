@@ -1,4 +1,3 @@
-import Schedules from "./pages/Schedules";
 import { useEffect } from "react";
 
 import {
@@ -31,6 +30,9 @@ import Executions from "./pages/Executions";
 import AIGenerator from "./pages/AIGenerator";
 import WorkflowEditor from "./pages/WorkflowEditor";
 import Webhooks from "./pages/Webhooks";
+import Schedules from "./pages/Schedules";
+import Credentials from "./pages/Credentials";
+import Integrations from "./pages/Integrations";
 import ComingSoon from "./pages/ComingSoon";
 
 // Authentication Store
@@ -38,15 +40,19 @@ import ComingSoon from "./pages/ComingSoon";
 import { useAuthStore } from "./store/auth.store";
 
 export default function App() {
+
   const initialize = useAuthStore(
     (state) => state.initialize
   );
 
   useEffect(() => {
+
     void initialize();
+
   }, [initialize]);
 
   return (
+
     <BrowserRouter>
 
       <Routes>
@@ -130,30 +136,26 @@ export default function App() {
               path="/webhooks"
               element={<Webhooks />}
             />
-          <Route path="/schedules" element={<Schedules />} />
+
+            {/* Schedule Management */}
+
+            <Route
+              path="/schedules"
+              element={<Schedules />}
+            />
 
             {/* External Integrations */}
 
             <Route
               path="/integrations"
-              element={
-                <ComingSoon
-                  title="Integrations"
-                  description="Connect AgentFlow AI with external applications and services."
-                />
-              }
+              element={<Integrations />}
             />
 
             {/* Credential Management */}
 
             <Route
               path="/credentials"
-              element={
-                <ComingSoon
-                  title="Credentials"
-                  description="Securely manage API keys, tokens and integration credentials."
-                />
-              }
+              element={<Credentials />}
             />
 
             {/* Analytics */}
