@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://agentflow-ai-4j70.onrender.com"
+      "destination": "https://agentflow-ai-4j70.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
