@@ -11,6 +11,7 @@ export type EditorNodeType =
   | "schedule_trigger"
   | "ai_agent"
   | "http_request"
+  | "email"
   | "condition"
   | "transform"
   | "delay"
@@ -32,6 +33,42 @@ export type WebhookAuthentication =
 export interface WebhookTriggerConfig {
   authentication: WebhookAuthentication;
   responseMode: "accepted";
+}
+
+export interface ScheduleTriggerConfig {
+  cronExpression: string;
+  timezone: string;
+  input: Record<string, unknown>;
+}
+
+// Email integration configuration.
+
+export type EmailFormat =
+  | "text"
+  | "html";
+
+export type EmailInputMode =
+  | "static"
+  | "dynamic";
+
+export interface EmailNodeConfig {
+  credentialId: string;
+
+  to: string[];
+  cc: string[];
+  bcc: string[];
+
+  toField?: string;
+
+  subject: string;
+  subjectField?: string;
+
+  body: string;
+  bodyField?: string;
+
+  format: EmailFormat;
+
+  timeoutMs: number;
 }
 
 export interface EditorNodeDefinition {
@@ -111,10 +148,3 @@ export type EditorSaveStatus =
   | "saving"
   | "saved"
   | "error";
-
-export interface ScheduleTriggerConfig {
-  cronExpression: string;
-  timezone: string;
-  input: Record<string, unknown>;
-}
-

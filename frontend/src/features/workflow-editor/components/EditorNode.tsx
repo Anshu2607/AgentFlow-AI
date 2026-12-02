@@ -151,6 +151,115 @@ function HttpRequestSummary({
   );
 }
 
+function EmailSummary({
+  config,
+}: {
+  config: Record<string, unknown>;
+}) {
+
+  const hasCredential =
+    typeof config.credentialId === "string" &&
+    /^[a-fA-F0-9]{24}$/.test(config.credentialId);
+
+  const recipients = [
+    config.to,
+    config.cc,
+    config.bcc,
+  ].reduce<number>(
+    (total, value) =>
+      total + (Array.isArray(value) ? value.length : 0),
+    0
+  );
+
+  const isDynamic =
+    typeof config.toField === "string" &&
+    config.toField.trim().length > 0;
+
+  const format =
+    config.format === "html"
+      ? "HTML"
+      : "Plain Text";
+
+  return (
+    <div className="space-y-2.5">
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Recipients
+        </span>
+
+        <span className="text-zinc-300">
+
+          {isDynamic
+            ? "Dynamic Input"
+            : `${recipients} recipient${recipients === 1 ? "" : "s"}`}
+
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Credential
+        </span>
+
+        <span className="flex items-center gap-1">
+
+          {hasCredential ? (
+
+            <>
+              <ShieldCheck
+                size={12}
+                className="text-emerald-400"
+              />
+
+              <span className="text-emerald-400">
+                Configured
+              </span>
+            </>
+
+          ) : (
+
+            <span className="text-amber-400">
+              Required
+            </span>
+
+          )}
+
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Format
+        </span>
+
+        <span className="text-zinc-300">
+          {format}
+        </span>
+
+      </div>
+
+      <div className="flex items-center justify-between text-[10px]">
+
+        <span className="text-zinc-500">
+          Timeout
+        </span>
+
+        <span className="text-zinc-300">
+          {String(config.timeoutMs ?? 20000)} ms
+        </span>
+
+      </div>
+
+    </div>
+  );
+}
+
 export default function EditorNode({
   id,
   data,
@@ -180,6 +289,9 @@ export default function EditorNode({
 
   const isHttpRequest =
     data.nodeType === "http_request";
+
+  const isEmail =
+    data.nodeType === "email";
 
   const layoutDirection =
     data.layoutDirection ?? "TB";
@@ -359,7 +471,13 @@ export default function EditorNode({
 
       <div className="border-t border-zinc-800 px-4 py-3">
 
-        {isHttpRequest ? (
+        {isEmail ? (
+
+          <EmailSummary
+            config={data.config}
+          />
+
+        ) : isHttpRequest ? (
 
           <HttpRequestSummary
             config={data.config}

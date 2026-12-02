@@ -1,3 +1,5 @@
+import { validateEmailConfig } from "./email-validator";
+
 import type {
   EditorFlowNode,
 } from "../components/EditorNode";
@@ -612,6 +614,16 @@ export const validateEditorNode = (
 
     // HTTP Request.
 
+    case "email": {
+
+      const emailErrors =
+        validateEmailConfig(config);
+
+      emailErrors.forEach(addError);
+
+      break;
+    }
+
     case "http_request": {
 
       const httpErrors =
@@ -1005,4 +1017,5 @@ export const validateScheduleTriggerConfig = (
 
   return errors;
 };
+
 

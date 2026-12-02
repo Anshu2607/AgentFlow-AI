@@ -1,3 +1,4 @@
+import EmailConfig from "./EmailConfig";
 import ScheduleTriggerConfig from "./ScheduleTriggerConfig";
 import {
   useState,
@@ -495,6 +496,9 @@ export default function NodeConfigPanel({
             ),
             responseMode: "accepted",
           };
+
+        case "email":
+          return structuredClone(config);
 
         case "http_request":
           return buildHttpConfiguration();
@@ -1089,6 +1093,21 @@ export default function NodeConfigPanel({
             </p>
 
           </div>
+
+        )}
+
+        {/* Email Integration */}
+
+        {nodeType === "email" && (
+
+          <EmailConfig
+            key={node.id}
+            config={config}
+            onChange={(nextConfig) => {
+              setConfig(nextConfig);
+              markChanged();
+            }}
+          />
 
         )}
 
@@ -1937,5 +1956,6 @@ export default function NodeConfigPanel({
     </section>
   );
 }
+
 
 

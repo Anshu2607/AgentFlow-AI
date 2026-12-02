@@ -5,6 +5,7 @@ export enum NodeType {
 
   AI_AGENT = "ai_agent",
   HTTP_REQUEST = "http_request",
+  EMAIL = "email",
   CONDITION = "condition",
   TRANSFORM = "transform",
   DELAY = "delay",

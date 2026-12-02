@@ -41,6 +41,10 @@ import {
   httpRequestHandler,
 } from "./handlers/http-request.handler.js";
 
+import {
+  emailHandler,
+} from "./handlers/email.handler.js";
+
 export const registerNodeHandlers = (): void => {
 
   // Initialize external integration providers.
@@ -94,6 +98,11 @@ export const registerNodeHandlers = (): void => {
     {
       type: NodeType.HTTP_REQUEST,
       handler: httpRequestHandler,
+    },
+
+    {
+      type: NodeType.EMAIL,
+      handler: emailHandler,
     },
 
   ];

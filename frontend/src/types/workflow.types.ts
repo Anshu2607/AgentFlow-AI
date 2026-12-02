@@ -4,6 +4,7 @@ export type NodeType =
   | "webhook_trigger"
   | "ai_agent"
   | "http_request"
+  | "email"
   | "condition"
   | "transform"
   | "delay"

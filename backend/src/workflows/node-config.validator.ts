@@ -14,6 +14,10 @@ import {
 } from "../integrations/providers/http/http.validator.js";
 
 import {
+  emailConfigSchema,
+} from "../integrations/providers/email/email.validator.js";
+
+import {
   webhookTriggerConfigSchema,
 } from "../triggers/webhook/webhook.validator.js";
 
@@ -234,6 +238,11 @@ const configSchemas =
     [
       NodeType.HTTP_REQUEST,
       httpRequestConfigSchema,
+    ],
+
+    [
+      NodeType.EMAIL,
+      emailConfigSchema,
     ],
 
   ]);

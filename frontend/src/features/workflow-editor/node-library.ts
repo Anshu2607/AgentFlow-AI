@@ -7,6 +7,7 @@ import {
   Layers3,
   Clock3,
   Database,
+  Mail,
 } from "lucide-react";
 
 import type {
@@ -21,31 +22,24 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "manual_trigger",
-
     label: "Manual Trigger",
-
     description:
       "Start a workflow manually with user-provided input.",
-
     category: "trigger",
-
     icon: Zap,
-
     color: "#60a5fa",
-
     defaultConfig: {},
-
     hasInput: false,
-
     hasOutput: true,
   },
 
-  // Webhook Trigger
+  // Schedule Trigger
 
   {
     type: "schedule_trigger",
     label: "Schedule Trigger",
-    description: "Execute workflows automatically using cron schedules.",
+    description:
+      "Execute workflows automatically using cron schedules.",
     category: "trigger",
     icon: Clock3,
     color: "#f59e0b",
@@ -57,29 +51,22 @@ export const nodeLibrary: EditorNodeDefinition[] = [
     hasInput: false,
     hasOutput: true,
   },
+
+  // Webhook Trigger
+
   {
     type: "webhook_trigger",
-
     label: "Webhook Trigger",
-
     description:
       "Automatically start workflows when authenticated external HTTP events are received.",
-
     category: "trigger",
-
     icon: Webhook,
-
     color: "#2dd4bf",
-
     defaultConfig: {
-
       authentication: "secret_token",
-
       responseMode: "accepted",
     },
-
     hasInput: false,
-
     hasOutput: true,
   },
 
@@ -87,33 +74,21 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "ai_agent",
-
     label: "AI Agent",
-
     description:
       "Analyze, summarize, classify or generate content using AI.",
-
     category: "intelligence",
-
     icon: BrainCircuit,
-
     color: "#a78bfa",
-
     defaultConfig: {
-
       systemPrompt:
         "You are a helpful AI assistant.",
-
       instruction:
         "Analyze the provided input and return a useful response.",
-
       outputFormat: "text",
-
       includeMetadata: false,
     },
-
     hasInput: true,
-
     hasOutput: true,
   },
 
@@ -121,37 +96,46 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "http_request",
-
     label: "HTTP Request",
-
     description:
       "Send secure HTTPS requests to external REST APIs and process their responses.",
-
     category: "integration",
-
     icon: Globe,
-
     color: "#38bdf8",
-
     defaultConfig: {
-
       method: "GET",
-
       url: "",
-
       headers: {},
-
       timeoutMs: 10000,
-
       responseType: "json",
-
       useInputAsBody: false,
-
       failOnHttpError: true,
     },
-
     hasInput: true,
+    hasOutput: true,
+  },
 
+  // Email Integration
+
+  {
+    type: "email",
+    label: "Send Email",
+    description:
+      "Send automated emails using secure SMTP credentials and dynamic workflow data.",
+    category: "integration",
+    icon: Mail,
+    color: "#14b8a6",
+    defaultConfig: {
+      credentialId: "",
+      to: [],
+      cc: [],
+      bcc: [],
+      subject: "",
+      body: "",
+      format: "text",
+      timeoutMs: 20000,
+    },
+    hasInput: true,
     hasOutput: true,
   },
 
@@ -159,29 +143,18 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "condition",
-
     label: "Condition",
-
     description:
       "Evaluate a condition and select the true or false branch.",
-
     category: "logic",
-
     icon: GitBranch,
-
     color: "#fbbf24",
-
     defaultConfig: {
-
       field: "status",
-
       operator: "equals",
-
       value: "success",
     },
-
     hasInput: true,
-
     hasOutput: true,
   },
 
@@ -189,25 +162,16 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "transform",
-
     label: "Transform",
-
     description:
       "Modify, filter or transform incoming workflow data.",
-
     category: "processing",
-
     icon: Layers3,
-
     color: "#22d3ee",
-
     defaultConfig: {
-
       operation: "passthrough",
     },
-
     hasInput: true,
-
     hasOutput: true,
   },
 
@@ -215,25 +179,16 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "delay",
-
     label: "Delay",
-
     description:
       "Pause workflow execution for a specified duration.",
-
     category: "utility",
-
     icon: Clock3,
-
     color: "#fb923c",
-
     defaultConfig: {
-
       durationMs: 1000,
     },
-
     hasInput: true,
-
     hasOutput: true,
   },
 
@@ -241,22 +196,14 @@ export const nodeLibrary: EditorNodeDefinition[] = [
 
   {
     type: "output",
-
     label: "Output",
-
     description:
       "Return the final result of the workflow.",
-
     category: "output",
-
     icon: Database,
-
     color: "#34d399",
-
     defaultConfig: {},
-
     hasInput: true,
-
     hasOutput: false,
   },
 ];
@@ -265,37 +212,30 @@ export const nodeCategories: {
   id: NodeCategory;
   label: string;
 }[] = [
-
   {
     id: "trigger",
     label: "Triggers",
   },
-
   {
     id: "intelligence",
     label: "Artificial Intelligence",
   },
-
   {
     id: "integration",
     label: "External Integrations",
   },
-
   {
     id: "logic",
     label: "Logic & Conditions",
   },
-
   {
     id: "processing",
     label: "Data Processing",
   },
-
   {
     id: "utility",
     label: "Utilities",
   },
-
   {
     id: "output",
     label: "Outputs",
@@ -328,14 +268,12 @@ export const searchNodes = (
     query.trim().toLowerCase();
 
   if (!normalizedQuery) {
-
     return nodeLibrary;
   }
 
   return nodeLibrary.filter((node) => {
 
     return (
-
       node.label
         .toLowerCase()
         .includes(normalizedQuery) ||
