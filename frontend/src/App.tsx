@@ -7,30 +7,22 @@ import {
   Navigate,
 } from "react-router-dom";
 
-// ==========================================
-// LAYOUTS
-// ==========================================
+// Layouts
 
 import DashboardLayout from "./layouts/DashboardLayout";
 import AuthLayout from "./layouts/AuthLayout";
 
-// ==========================================
-// ROUTE PROTECTION
-// ==========================================
+// Route protection
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import PublicRoute from "./components/PublicRoute";
 
-// ==========================================
-// AUTHENTICATION PAGES
-// ==========================================
+// Authentication pages
 
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 
-// ==========================================
-// APPLICATION PAGES
-// ==========================================
+// Application pages
 
 import Dashboard from "./pages/Dashboard";
 import Workflows from "./pages/Workflows";
@@ -42,52 +34,38 @@ import Schedules from "./pages/Schedules";
 import Credentials from "./pages/Credentials";
 import Integrations from "./pages/Integrations";
 import Analytics from "./pages/Analytics";
-import ComingSoon from "./pages/ComingSoon";
+import Settings from "./pages/Settings";
+import Notifications from "./pages/Notifications";
 
-// ==========================================
-// AUTHENTICATION STORE
-// ==========================================
+// Authentication store
 
 import { useAuthStore } from "./store/auth.store";
 
-// ==========================================
-// MAIN APPLICATION
-// ==========================================
-
 export default function App() {
-
   const initialize = useAuthStore(
     (state) => state.initialize
   );
 
   useEffect(() => {
-
     void initialize();
-
   }, [initialize]);
 
   return (
-
     <BrowserRouter>
-
       <Routes>
 
-        {/* Default Route */}
+        {/* Default route */}
 
         <Route
           path="/"
           element={
-            <Navigate
-              to="/dashboard"
-              replace
-            />
+            <Navigate to="/dashboard" replace />
           }
         />
 
-        {/* Public Authentication Routes */}
+        {/* Public authentication routes */}
 
         <Route element={<PublicRoute />}>
-
           <Route element={<AuthLayout />}>
 
             <Route
@@ -101,115 +79,86 @@ export default function App() {
             />
 
           </Route>
-
         </Route>
 
-        {/* Protected Application Routes */}
+        {/* Protected application routes */}
 
         <Route element={<ProtectedRoute />}>
-
           <Route element={<DashboardLayout />}>
-
-            {/* Dashboard */}
 
             <Route
               path="/dashboard"
               element={<Dashboard />}
             />
 
-            {/* Workflow Management */}
-
             <Route
               path="/workflows"
               element={<Workflows />}
             />
-
-            {/* Visual Workflow Editor */}
 
             <Route
               path="/workflow-editor"
               element={<WorkflowEditor />}
             />
 
-            {/* Workflow Executions */}
-
             <Route
               path="/executions"
               element={<Executions />}
             />
-
-            {/* AI Workflow Generator */}
 
             <Route
               path="/ai-generator"
               element={<AIGenerator />}
             />
 
-            {/* Webhook Management */}
-
             <Route
               path="/webhooks"
               element={<Webhooks />}
             />
-
-            {/* Schedule Management */}
 
             <Route
               path="/schedules"
               element={<Schedules />}
             />
 
-            {/* External Integrations */}
-
             <Route
               path="/integrations"
               element={<Integrations />}
             />
-
-            {/* Credential Management */}
 
             <Route
               path="/credentials"
               element={<Credentials />}
             />
 
-            {/* Analytics Dashboard */}
-
             <Route
               path="/analytics"
               element={<Analytics />}
             />
 
-            {/* Settings */}
+            <Route
+              path="/notifications"
+              element={<Notifications />}
+            />
 
             <Route
               path="/settings"
-              element={
-                <ComingSoon
-                  title="Settings"
-                  description="Manage your account, preferences and workspace settings."
-                />
-              }
+              element={<Settings />}
             />
 
           </Route>
-
         </Route>
 
-        {/* Fallback Route */}
+        {/* Fallback route */}
 
         <Route
           path="*"
           element={
-            <Navigate
-              to="/dashboard"
-              replace
-            />
+            <Navigate to="/dashboard" replace />
           }
         />
 
       </Routes>
-
     </BrowserRouter>
   );
 }

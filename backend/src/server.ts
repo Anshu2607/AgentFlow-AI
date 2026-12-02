@@ -1,3 +1,5 @@
+import type { Server } from "node:http";
+
 import app from "./app.js";
 
 import { env } from "./config/env.js";
@@ -13,6 +15,8 @@ import {
 
 import Webhook from "./models/webhook.model.js";
 
+import Notification from "./models/notification.model.js";
+
 import {
   webhookEventService,
 } from "./triggers/webhook/webhook-event.service.js";
@@ -25,225 +29,295 @@ import {
   schedulerWorker,
 } from "./triggers/schedule/scheduler.worker.js";
 
-// Allow ongoing workflows to finish during shutdown.
+// ==========================================
+// SERVER CONFIGURATION
+// ==========================================
 
 const SHUTDOWN_TIMEOUT_MS = 90000;
 
-const startServer = async (): Promise<void> => {
+let server: Server | undefined;
+
+let isShuttingDown = false;
+
+let exitCode = 0;
+
+// ==========================================
+// SAFE ERROR LOGGING
+// ==========================================
+
+function logError(
+  message: string,
+  error: unknown
+): void {
+
+  if (env.NODE_ENV === "development") {
+
+    console.error(message, error);
+
+    return;
+  }
+
+  console.error(message, {
+    errorType:
+      error instanceof Error
+        ? error.name
+        : "UnknownError",
+  });
+}
+
+// ==========================================
+// GRACEFUL SHUTDOWN
+// ==========================================
+
+async function shutdown(
+  reason: string,
+  requestedExitCode = 0
+): Promise<void> {
+
+  exitCode = Math.max(
+    exitCode,
+    requestedExitCode
+  );
+
+  if (isShuttingDown) {
+    return;
+  }
+
+  isShuttingDown = true;
+
+  console.log(
+    `[Server] Shutdown initiated: ${reason}`
+  );
+
+  const forceShutdownTimer = setTimeout(() => {
+
+    console.error(
+      "[Server] Graceful shutdown timed out."
+    );
+
+    process.exit(1);
+
+  }, SHUTDOWN_TIMEOUT_MS);
+
+  forceShutdownTimer.unref();
 
   try {
 
-    // 1. Connect to MongoDB.
+    // Stop receiving new HTTP requests.
+
+    const closeServer = new Promise<void>(
+      (resolve, reject) => {
+
+        if (!server || !server.listening) {
+          resolve();
+          return;
+        }
+
+        server.close((error) => {
+
+          if (error) {
+            reject(error);
+            return;
+          }
+
+          resolve();
+        });
+
+        // Close idle keep-alive connections
+        // without interrupting active workflows.
+
+        server.closeIdleConnections();
+      }
+    );
+
+    // Stop HTTP traffic and scheduling together.
+
+    const results = await Promise.allSettled([
+      closeServer,
+      schedulerWorker.stop(),
+    ]);
+
+    for (const result of results) {
+
+      if (result.status === "rejected") {
+
+        exitCode = 1;
+
+        logError(
+          "[Server] Shutdown operation failed.",
+          result.reason
+        );
+      }
+    }
+
+    // Disconnect only after active operations
+    // have finished or reported failure.
+
+    await disconnectDatabase();
+
+    console.log(
+      "[Server] Shutdown completed."
+    );
+
+  } catch (error) {
+
+    exitCode = 1;
+
+    logError(
+      "[Server] Shutdown failed.",
+      error
+    );
+
+  } finally {
+
+    clearTimeout(forceShutdownTimer);
+
+    process.exit(exitCode);
+  }
+}
+
+// ==========================================
+// START BACKEND
+// ==========================================
+
+async function startServer(): Promise<void> {
+
+  try {
+
+    // 1. Initialize database connection.
 
     await connectDatabase();
 
-    // 2. Initialize webhook indexes.
+    if (isShuttingDown) return;
+
+    // 2. Initialize required database indexes.
 
     await Webhook.createIndexes();
 
     await webhookEventService.initialize();
 
     console.log(
-      "Webhook database indexes initialized"
+      "[Database] Webhook indexes initialized."
     );
-
-    // 3. Initialize schedule indexes.
 
     await scheduleService.initialize();
 
     console.log(
-      "Schedule database indexes initialized"
+      "[Database] Schedule indexes initialized."
     );
 
-    // 4. Register workflow handlers.
+    await Notification.createIndexes();
+
+    console.log(
+      "[Database] Notification indexes initialized."
+    );
+
+    if (isShuttingDown) return;
+
+    // 3. Register workflow handlers.
 
     registerNodeHandlers();
 
-    // 5. Start HTTP server.
+    // 4. Start HTTP server.
 
-    const server = app.listen(
+    server = app.listen(env.PORT, () => {
 
-      env.PORT,
-
-      () => {
-
-        console.log(
-          "----------------------------------------"
-        );
-
-        console.log(
-          "AgentFlow AI Backend Started"
-        );
-
-        console.log(
-          `Environment: ${env.NODE_ENV}`
-        );
-
-        console.log(
-          `Server: http://localhost:${env.PORT}`
-        );
-
-        console.log(
-          `Health: http://localhost:${env.PORT}/api/health`
-        );
-
-        console.log(
-          `Webhook receiver: http://localhost:${env.PORT}/api/webhooks/receive/:endpointId`
-        );
-
-        console.log(
-          `Schedule management: http://localhost:${env.PORT}/api/schedules`
-        );
-
-        console.log(
-          "----------------------------------------"
-        );
-
-        // 6. Start automatic scheduling.
-
-        schedulerWorker.start();
-      }
-    );
-
-    let isShuttingDown = false;
-
-    // 7. Graceful shutdown.
-
-    const shutdown = async (
-
-      signal: string
-
-    ): Promise<void> => {
-
-      if (isShuttingDown) {
-
-        return;
-      }
-
-      isShuttingDown = true;
+      if (isShuttingDown) return;
 
       console.log(
-        `${signal} received. Shutting down...`
+        "----------------------------------------"
       );
 
-      // Force termination if shutdown hangs.
+      console.log(
+        "AgentFlow AI Backend Started"
+      );
 
-      const forceShutdownTimer = setTimeout(() => {
+      console.log(
+        `Environment: ${env.NODE_ENV}`
+      );
 
-        console.error(
-          "Graceful shutdown timed out."
-        );
+      console.log(
+        `Port: ${env.PORT}`
+      );
 
-        process.exit(1);
+      console.log(
+        `Health: http://localhost:${env.PORT}/api/health`
+      );
 
-      }, SHUTDOWN_TIMEOUT_MS);
+      console.log(
+        "----------------------------------------"
+      );
 
-      forceShutdownTimer.unref();
+      // Start automatic scheduling.
 
-      try {
+      schedulerWorker.start();
+    });
 
-        // Stop accepting new HTTP requests.
+    // HTTP request configuration.
 
-        const closeServer = new Promise<void>(
+    server.requestTimeout = 120000;
 
-          (resolve, reject) => {
+    server.headersTimeout = 60000;
 
-            server.close((error) => {
+    server.keepAliveTimeout = 5000;
 
-              if (error) {
+    server.maxHeadersCount = 100;
 
-                reject(error);
+    server.on("error", (error) => {
 
-                return;
-              }
-
-              resolve();
-            });
-          }
-        );
-
-        // Stop scheduler polling and wait for
-        // already claimed workflow executions.
-
-        await Promise.all([
-
-          closeServer,
-
-          schedulerWorker.stop(),
-        ]);
-
-        console.log(
-          "HTTP server and scheduler stopped."
-        );
-
-        // Disconnect MongoDB only after executions finish.
-
-        await disconnectDatabase();
-
-        console.log(
-          "Server closed successfully."
-        );
-
-        clearTimeout(forceShutdownTimer);
-
-        process.exit(0);
-
-      } catch (error) {
-
-        console.error(
-          "Shutdown error:",
-          error
-        );
-
-        clearTimeout(forceShutdownTimer);
-
-        process.exit(1);
-      }
-    };
-
-    // Handle server startup errors.
-
-    server.once("error", (error) => {
-
-      console.error(
-        "HTTP server error:",
+      logError(
+        "[Server] HTTP server error.",
         error
       );
 
-      void shutdown("SERVER_ERROR");
+      void shutdown("SERVER_ERROR", 1);
     });
-
-    // Handle termination signals.
-
-    process.once(
-
-      "SIGINT",
-
-      () => {
-
-        void shutdown("SIGINT");
-      }
-    );
-
-    process.once(
-
-      "SIGTERM",
-
-      () => {
-
-        void shutdown("SIGTERM");
-      }
-    );
 
   } catch (error) {
 
-    console.error(
-      "Failed to start server:",
+    logError(
+      "[Server] Startup failed.",
       error
     );
 
-    process.exit(1);
+    await shutdown("STARTUP_FAILURE", 1);
   }
-};
+}
+
+// ==========================================
+// PROCESS SIGNALS
+// ==========================================
+
+process.once("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+
+process.once("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+
+// ==========================================
+// FATAL PROCESS ERRORS
+// ==========================================
+
+process.on("unhandledRejection", (reason) => {
+
+  logError(
+    "[Server] Unhandled promise rejection.",
+    reason
+  );
+
+  void shutdown("UNHANDLED_REJECTION", 1);
+});
+
+process.on("uncaughtException", (error) => {
+
+  logError(
+    "[Server] Uncaught exception.",
+    error
+  );
+
+  void shutdown("UNCAUGHT_EXCEPTION", 1);
+});
 
 void startServer();

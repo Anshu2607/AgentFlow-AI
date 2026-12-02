@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-
 import axios from "axios";
 
 import {
@@ -17,11 +16,24 @@ import {
   RotateCcw,
   ShieldCheck,
   AlertTriangle,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
+import { executionService } from "../services/execution.service";
+
+import { useAuthStore } from "../store/auth.store";
+import { useSettingsStore } from "../store/settings.store";
+
 import {
-  executionService,
-} from "../services/execution.service";
+  DEFAULT_EXECUTION_PREFERENCES,
+} from "../types/settings.types";
+
+import {
+  formatDateTime,
+  formatDuration,
+  useDateTimePreferences,
+} from "../utils/dateTime.utils";
 
 import RetryAttemptHistory from "../features/executions/components/RetryAttemptHistory";
 
@@ -31,7 +43,7 @@ import type {
 } from "../types/execution.types";
 
 // ==========================================
-// COMPONENT PROPS
+// TYPES
 // ==========================================
 
 interface ExecutionDetailsProps {
@@ -52,101 +64,67 @@ const statusStyles: Record<string, string> = {
   cancelled: "text-zinc-400 bg-zinc-800",
 };
 
-// ==========================================
-// FORMATTING UTILITIES
-// ==========================================
-
-const formatDate = (
-  value?: string
-): string => {
-  if (!value) {
-    return "—";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return date.toLocaleString();
-};
-
-const formatDuration = (
-  value?: number
-): string => {
-  if (
-    value === undefined ||
-    !Number.isFinite(value) ||
-    value < 0
-  ) {
-    return "—";
-  }
-
-  if (value < 1000) {
-    return `${Math.round(value)} ms`;
-  }
-
-  if (value < 60000) {
-    return `${(value / 1000).toFixed(2)} s`;
-  }
-
-  const totalSeconds =
-    Math.round(value / 1000);
-
-  const minutes =
-    Math.floor(totalSeconds / 60);
-
-  const seconds =
-    totalSeconds % 60;
-
-  return `${minutes}m ${seconds}s`;
-};
+const controlButton =
+  "inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[11px] text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
 
 // ==========================================
-// RETRY STATISTICS UTILITIES
+// RETRY UTILITIES
 // ==========================================
 
-const getAttemptCount = (
+function getAttemptCount(
   node: NodeExecutionResult
-): number => {
+): number {
   return (
     node.retrySummary?.totalAttempts ??
     node.attempts?.length ??
     0
   );
-};
+}
 
-const getRetryCount = (
+function getRetryCount(
   node: NodeExecutionResult
-): number => {
+): number {
   return (
     node.retrySummary?.retryCount ??
-    Math.max(
-      0,
-      getAttemptCount(node) - 1
-    )
+    Math.max(0, getAttemptCount(node) - 1)
   );
-};
+}
 
-const hasRetryMetadata = (
+function hasRetryMetadata(
   node: NodeExecutionResult
-): boolean => {
+): boolean {
   return (
     node.retrySummary !== undefined ||
     node.errorDetails !== undefined ||
     (node.attempts?.length ?? 0) > 0
   );
-};
+}
 
-const hasRecovered = (
+function hasRecovered(
   node: NodeExecutionResult
-): boolean => {
+): boolean {
   return (
     node.status === "completed" &&
     getRetryCount(node) > 0
   );
-};
+}
+
+function hasExhausted(
+  node: NodeExecutionResult
+): boolean {
+  return (
+    node.retrySummary?.retriesExhausted === true
+  );
+}
+
+function wasRetried(
+  node: NodeExecutionResult
+): boolean {
+  return (
+    getRetryCount(node) > 0 ||
+    hasExhausted(node)
+  );
+}
 
 // ==========================================
 // JSON DATA PANEL
@@ -161,23 +139,102 @@ function JsonPanel({
 }) {
   return (
     <div className="min-w-0">
+
       <h4 className="mb-2 text-xs font-medium text-zinc-400">
         {title}
       </h4>
 
       <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-800 bg-[#09090b] p-4 text-xs text-violet-300">
-        {JSON.stringify(
-          value ?? null,
-          null,
-          2
-        )}
+        {JSON.stringify(value ?? null, null, 2)}
       </pre>
+
     </div>
   );
 }
 
 // ==========================================
-// NODE RETRY INDICATORS
+// STATUS BADGE
+// ==========================================
+
+function StatusBadge({
+  status,
+}: {
+  status: string;
+}) {
+  return (
+    <span
+      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium capitalize ${
+        statusStyles[status] ??
+        "bg-zinc-800 text-zinc-400"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
+// ==========================================
+// NODE STATUS ICON
+// ==========================================
+
+function NodeStatusIcon({
+  status,
+}: {
+  status: string;
+}) {
+  switch (status) {
+    case "completed":
+      return (
+        <CheckCircle2
+          size={19}
+          className="shrink-0 text-emerald-400"
+        />
+      );
+
+    case "failed":
+      return (
+        <AlertCircle
+          size={19}
+          className="shrink-0 text-red-400"
+        />
+      );
+
+    case "skipped":
+      return (
+        <SkipForward
+          size={19}
+          className="shrink-0 text-zinc-500"
+        />
+      );
+
+    case "running":
+      return (
+        <Loader2
+          size={19}
+          className="shrink-0 animate-spin text-blue-400"
+        />
+      );
+
+    case "cancelled":
+      return (
+        <X
+          size={19}
+          className="shrink-0 text-zinc-500"
+        />
+      );
+
+    default:
+      return (
+        <Clock
+          size={19}
+          className="shrink-0 text-amber-400"
+        />
+      );
+  }
+}
+
+// ==========================================
+// RETRY INDICATORS
 // ==========================================
 
 function NodeRetryIndicators({
@@ -185,26 +242,17 @@ function NodeRetryIndicators({
 }: {
   node: NodeExecutionResult;
 }) {
-  const retryCount =
-    getRetryCount(node);
-
-  const attemptCount =
-    getAttemptCount(node);
-
-  const recovered =
-    hasRecovered(node);
-
-  const exhausted =
-    node.retrySummary?.retriesExhausted === true;
-
   if (!hasRetryMetadata(node)) {
     return null;
   }
 
+  const attemptCount = getAttemptCount(node);
+  const retryCount = getRetryCount(node);
+  const recovered = hasRecovered(node);
+  const exhausted = hasExhausted(node);
+
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-
-      {/* Total attempts */}
 
       {attemptCount > 0 && (
         <span className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2 py-1 text-[10px] text-zinc-400">
@@ -212,7 +260,6 @@ function NodeRetryIndicators({
           <Activity size={11} />
 
           {attemptCount}{" "}
-
           {attemptCount === 1
             ? "attempt"
             : "attempts"}
@@ -220,15 +267,12 @@ function NodeRetryIndicators({
         </span>
       )}
 
-      {/* Retry count */}
-
       {retryCount > 0 && (
         <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-2 py-1 text-[10px] text-violet-400">
 
           <RefreshCw size={11} />
 
           {retryCount}{" "}
-
           {retryCount === 1
             ? "retry"
             : "retries"}
@@ -236,31 +280,23 @@ function NodeRetryIndicators({
         </span>
       )}
 
-      {/* Successful recovery */}
-
       {recovered && (
         <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-400">
 
           <ShieldCheck size={11} />
-
           Recovered
 
         </span>
       )}
 
-      {/* Retry exhaustion */}
-
       {exhausted && !recovered && (
         <span className="inline-flex items-center gap-1 rounded-md bg-red-500/10 px-2 py-1 text-[10px] text-red-400">
 
           <AlertTriangle size={11} />
-
           Retries exhausted
 
         </span>
       )}
-
-      {/* Retry enabled */}
 
       {node.retrySummary?.enabled &&
         retryCount === 0 &&
@@ -268,7 +304,6 @@ function NodeRetryIndicators({
           <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/5 px-2 py-1 text-[10px] text-violet-400">
 
             <RotateCcw size={11} />
-
             Retry enabled
 
           </span>
@@ -279,7 +314,7 @@ function NodeRetryIndicators({
 }
 
 // ==========================================
-// EXECUTION RETRY OVERVIEW
+// RETRY AND RECOVERY OVERVIEW
 // ==========================================
 
 function ExecutionRetryOverview({
@@ -287,33 +322,25 @@ function ExecutionRetryOverview({
 }: {
   nodes: NodeExecutionResult[];
 }) {
-  const nodesWithRetryMetadata =
-    nodes.filter(hasRetryMetadata);
-
-  if (nodesWithRetryMetadata.length === 0) {
+  if (!nodes.some(hasRetryMetadata)) {
     return null;
   }
 
-  const totalRetries =
-    nodes.reduce(
-      (total, node) =>
-        total + getRetryCount(node),
-      0
-    );
+  const totalRetries = nodes.reduce(
+    (total, node) =>
+      total + getRetryCount(node),
+    0
+  );
 
-  const retriedNodes =
-    nodes.filter(
-      (node) => getRetryCount(node) > 0
-    ).length;
+  const retriedNodes = nodes.filter(
+    (node) => getRetryCount(node) > 0
+  ).length;
 
   const recoveredNodes =
     nodes.filter(hasRecovered).length;
 
   const exhaustedNodes =
-    nodes.filter(
-      (node) =>
-        node.retrySummary?.retriesExhausted === true
-    ).length;
+    nodes.filter(hasExhausted).length;
 
   const statistics = [
     {
@@ -357,19 +384,18 @@ function ExecutionRetryOverview({
         </div>
 
         <div>
+
           <h3 className="text-sm font-semibold text-zinc-100">
             Retry and Recovery Overview
           </h3>
 
           <p className="mt-1 text-xs text-zinc-500">
-            Automatic retry activity across
-            workflow nodes.
+            Automatic retry activity across workflow nodes.
           </p>
+
         </div>
 
       </div>
-
-      {/* Retry statistics */}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 
@@ -386,16 +412,14 @@ function ExecutionRetryOverview({
 
                 <Icon
                   size={14}
-                  className={`shrink-0 ${item.color}`}
+                  className={item.color}
                 />
 
                 {item.label}
 
               </div>
 
-              <p
-                className={`mt-3 text-2xl font-semibold ${item.color}`}
-              >
+              <p className={`mt-3 text-2xl font-semibold ${item.color}`}>
                 {item.value}
               </p>
 
@@ -405,69 +429,49 @@ function ExecutionRetryOverview({
 
       </div>
 
-      {/* Recovery information */}
-
       {recoveredNodes > 0 && (
         <div className="flex items-start gap-2 rounded-lg border border-emerald-500/15 bg-emerald-500/5 p-3">
 
           <ShieldCheck
             size={16}
-            className="mt-0.5 shrink-0 text-emerald-400"
+            className="shrink-0 text-emerald-400"
           />
 
-          <p className="text-xs leading-relaxed text-emerald-400">
-
+          <p className="text-xs text-emerald-400">
             {recoveredNodes}{" "}
-
             {recoveredNodes === 1
               ? "node recovered"
               : "nodes recovered"}{" "}
-
-            successfully through automatic
-            retry handling.
-
+            successfully through automatic retry handling.
           </p>
 
         </div>
       )}
-
-      {/* Exhaustion information */}
 
       {exhaustedNodes > 0 && (
         <div className="flex items-start gap-2 rounded-lg border border-red-500/15 bg-red-500/5 p-3">
 
           <AlertTriangle
             size={16}
-            className="mt-0.5 shrink-0 text-red-400"
+            className="shrink-0 text-red-400"
           />
 
-          <p className="text-xs leading-relaxed text-red-400">
-
+          <p className="text-xs text-red-400">
             {exhaustedNodes}{" "}
-
             {exhaustedNodes === 1
               ? "node exhausted"
               : "nodes exhausted"}{" "}
-
             the configured retry attempts.
-            Expand the affected nodes to
-            inspect their failure details.
-
           </p>
 
         </div>
       )}
 
-      {/* No retries needed */}
-
       {totalRetries === 0 &&
         exhaustedNodes === 0 && (
-          <div className="rounded-lg bg-zinc-950/60 p-3 text-xs text-zinc-500">
-
-            No additional retry attempts
-            were recorded for this execution.
-
-          </div>
+          <p className="rounded-lg bg-zinc-950/60 p-3 text-xs text-zinc-500">
+            No additional retry attempts were recorded.
+          </p>
         )}
 
     </section>
@@ -483,8 +487,80 @@ export default function ExecutionDetails({
   onClose,
 }: ExecutionDetailsProps) {
 
+  // ========================================
+  // ACCOUNT PREFERENCES
+  // ========================================
+
+  const user = useAuthStore(
+    (state) => state.user
+  );
+
+  const isAuthenticated = useAuthStore(
+    (state) => state.isAuthenticated
+  );
+
+  const authGeneration = useAuthStore(
+    (state) => state.authGeneration
+  );
+
+  const settings = useSettingsStore(
+    (state) => state.settings
+  );
+
+  const ownerId = useSettingsStore(
+    (state) => state.ownerId
+  );
+
+  const dateTimePreferences =
+    useDateTimePreferences();
+
+  const identity = user as
+    | { id?: string; _id?: string }
+    | null;
+
+  const userId =
+    identity?.id ??
+    identity?._id ??
+    null;
+
+  const preferences =
+    isAuthenticated &&
+    userId &&
+    userId === ownerId &&
+    settings
+      ? settings.executionPreferences
+      : DEFAULT_EXECUTION_PREFERENCES;
+
+  // Local overrides only affect this modal.
+  // They do not modify saved preferences.
+
+  const [
+    retryVisibilityOverride,
+    setRetryVisibilityOverride,
+  ] = useState<boolean | null>(null);
+
+  const [
+    skippedVisibilityOverride,
+    setSkippedVisibilityOverride,
+  ] = useState<boolean | null>(null);
+
+  const showRetryAttempts =
+    retryVisibilityOverride ??
+    preferences.showRetryAttempts;
+
+  const showSkippedNodes =
+    skippedVisibilityOverride ??
+    preferences.showSkippedNodes;
+
+  // ========================================
+  // EXECUTION STATE
+  // ========================================
+
   const [execution, setExecution] =
     useState<Execution | null>(null);
+
+  const [loadedGeneration, setLoadedGeneration] =
+    useState<number | null>(null);
 
   const [isLoading, setIsLoading] =
     useState(true);
@@ -492,46 +568,103 @@ export default function ExecutionDetails({
   const [error, setError] =
     useState("");
 
+  const [reloadKey, setReloadKey] =
+    useState(0);
+
   const [expandedNodes, setExpandedNodes] =
     useState<string[]>([]);
 
+  const visibleExecution =
+    isAuthenticated &&
+    loadedGeneration === authGeneration &&
+    execution?._id === executionId
+      ? execution
+      : null;
+
   // ========================================
-  // LOAD EXECUTION DETAILS
+  // DATE FORMATTING
+  // ========================================
+
+  const formatDate = (
+    value?: string | null
+  ) =>
+    formatDateTime(
+      value,
+      dateTimePreferences,
+      {
+        includeTimezone: true,
+      }
+    );
+
+  // ========================================
+  // RESET LOCAL OVERRIDES
   // ========================================
 
   useEffect(() => {
+    setRetryVisibilityOverride(null);
+    setSkippedVisibilityOverride(null);
+    setExpandedNodes([]);
+  }, [
+    executionId,
+    authGeneration,
+  ]);
+
+  // ========================================
+  // LOAD EXECUTION
+  // ========================================
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+
     let cancelled = false;
 
+    const isCurrentRequest = () =>
+      !cancelled &&
+      useAuthStore.getState().authGeneration ===
+        authGeneration;
+
     const loadExecution = async () => {
+
       setIsLoading(true);
       setError("");
       setExecution(null);
+      setLoadedGeneration(null);
       setExpandedNodes([]);
 
       try {
+
         const result =
           await executionService.getById(
             executionId
           );
 
-        if (!cancelled) {
+        if (isCurrentRequest()) {
           setExecution(result);
+          setLoadedGeneration(authGeneration);
         }
 
-      } catch (error) {
-        if (!cancelled) {
+      } catch (requestError) {
+
+        if (
+          isCurrentRequest() &&
+          !axios.isCancel(requestError)
+        ) {
           setError(
-            axios.isAxiosError(error)
-              ? error.response?.data?.message ??
+            axios.isAxiosError(requestError)
+              ? requestError.response?.data?.message ??
                 "Unable to retrieve execution."
               : "Something went wrong."
           );
         }
 
       } finally {
-        if (!cancelled) {
+
+        if (isCurrentRequest()) {
           setIsLoading(false);
         }
+
       }
     };
 
@@ -541,7 +674,56 @@ export default function ExecutionDetails({
       cancelled = true;
     };
 
-  }, [executionId]);
+  }, [
+    executionId,
+    reloadKey,
+    authGeneration,
+    isAuthenticated,
+  ]);
+
+  // ========================================
+  // NODE VISIBILITY
+  // ========================================
+
+  const allNodes =
+    visibleExecution?.nodeResults ?? [];
+
+  const visibleNodes = showSkippedNodes
+    ? allNodes
+    : allNodes.filter(
+        (node) => node.status !== "skipped"
+      );
+
+  const completedNodes = allNodes.filter(
+    (node) => node.status === "completed"
+  ).length;
+
+  const failedNodes = allNodes.filter(
+    (node) => node.status === "failed"
+  ).length;
+
+  const skippedNodes = allNodes.filter(
+    (node) => node.status === "skipped"
+  ).length;
+
+  const retriedNodes =
+    visibleNodes.filter(wasRetried).length;
+
+  const hiddenNodeCount =
+    allNodes.length - visibleNodes.length;
+
+  const allExpanded =
+    visibleNodes.length > 0 &&
+    visibleNodes.every(
+      (node) =>
+        expandedNodes.includes(node.nodeId)
+    );
+
+  const hasExpandedNodes =
+    visibleNodes.some(
+      (node) =>
+        expandedNodes.includes(node.nodeId)
+    );
 
   // ========================================
   // NODE EXPANSION
@@ -561,9 +743,9 @@ export default function ExecutionDetails({
 
   const expandAllNodes = () => {
     setExpandedNodes(
-      execution?.nodeResults.map(
+      visibleNodes.map(
         (node) => node.nodeId
-      ) ?? []
+      )
     );
   };
 
@@ -573,15 +755,9 @@ export default function ExecutionDetails({
 
   const expandRetriedNodes = () => {
     setExpandedNodes(
-      execution?.nodeResults
-        .filter(
-          (node) =>
-            getRetryCount(node) > 0 ||
-            node.retrySummary?.retriesExhausted === true
-        )
-        .map(
-          (node) => node.nodeId
-        ) ?? []
+      visibleNodes
+        .filter(wasRetried)
+        .map((node) => node.nodeId)
     );
   };
 
@@ -589,40 +765,35 @@ export default function ExecutionDetails({
   // EXECUTION STATISTICS
   // ========================================
 
-  const completedNodes =
-    execution?.nodeResults.filter(
-      (node) => node.status === "completed"
-    ).length ?? 0;
-
-  const failedNodes =
-    execution?.nodeResults.filter(
-      (node) => node.status === "failed"
-    ).length ?? 0;
-
-  const skippedNodes =
-    execution?.nodeResults.filter(
-      (node) => node.status === "skipped"
-    ).length ?? 0;
-
-  const retriedNodes =
-    execution?.nodeResults.filter(
-      (node) =>
-        getRetryCount(node) > 0 ||
-        node.retrySummary?.retriesExhausted === true
-    ).length ?? 0;
-
-  const totalNodes =
-    execution?.nodeResults.length ?? 0;
-
-  const allExpanded =
-    totalNodes > 0 &&
-    expandedNodes.length === totalNodes;
-
-  const hasExpandedNodes =
-    expandedNodes.length > 0;
+  const nodeStatistics = [
+    {
+      label: "Total nodes",
+      value: allNodes.length,
+      color: "text-white",
+      icon: Workflow,
+    },
+    {
+      label: "Completed",
+      value: completedNodes,
+      color: "text-emerald-400",
+      icon: CheckCircle2,
+    },
+    {
+      label: "Failed",
+      value: failedNodes,
+      color: "text-red-400",
+      icon: AlertCircle,
+    },
+    {
+      label: "Skipped",
+      value: skippedNodes,
+      color: "text-zinc-400",
+      icon: SkipForward,
+    },
+  ];
 
   // ========================================
-  // RENDER EXECUTION MODAL
+  // RENDER MODAL
   // ========================================
 
   return (
@@ -635,11 +806,9 @@ export default function ExecutionDetails({
         className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-zinc-800 bg-[#111113]"
       >
 
-        {/* ===================================
-            MODAL HEADER
-        ==================================== */}
+        {/* MODAL HEADER */}
 
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-[#111113] p-6">
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-zinc-800 bg-[#111113] p-5 sm:p-6">
 
           <div className="flex items-center gap-3">
 
@@ -653,6 +822,7 @@ export default function ExecutionDetails({
             </div>
 
             <div>
+
               <h2
                 id="execution-details-title"
                 className="text-lg font-semibold"
@@ -661,27 +831,52 @@ export default function ExecutionDetails({
               </h2>
 
               <p className="mt-1 text-xs text-zinc-500">
-                Inspect execution results,
-                node logs and retry attempts.
+                Inspect execution results and node logs.
               </p>
+
             </div>
 
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close execution details"
-            className="rounded-lg p-2 text-zinc-500 transition hover:bg-zinc-800 hover:text-white"
-          >
-            <X size={22} />
-          </button>
+          <div className="flex items-center gap-2">
 
-        </div>
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() =>
+                setReloadKey(
+                  (previous) => previous + 1
+                )
+              }
+              aria-label="Refresh execution"
+              className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white disabled:opacity-40"
+            >
 
-        {/* ===================================
-            LOADING AND ERROR STATES
-        ==================================== */}
+              <RefreshCw
+                size={18}
+                className={
+                  isLoading
+                    ? "animate-spin"
+                    : ""
+                }
+              />
+
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close execution details"
+              className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"
+            >
+              <X size={22} />
+            </button>
+
+          </div>
+
+        </header>
+
+        {/* LOADING STATE */}
 
         {isLoading ? (
 
@@ -696,59 +891,67 @@ export default function ExecutionDetails({
 
         ) : error ? (
 
-          <div
-            role="alert"
-            className="m-6 flex items-start gap-3 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400"
-          >
+          <div className="space-y-4 p-6">
 
-            <AlertCircle
-              size={18}
-              className="shrink-0"
-            />
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400"
+            >
 
-            <span className="break-words">
-              {error}
-            </span>
+              <AlertCircle
+                size={18}
+                className="shrink-0"
+              />
 
-          </div>
-
-        ) : execution && (
-
-          <div className="space-y-7 p-6">
-
-            {/* =================================
-                EXECUTION OVERVIEW
-            ================================== */}
-
-            <div className="flex flex-wrap items-center justify-between gap-4">
-
-              <div>
-
-                <h3 className="text-xl font-semibold">
-                  {execution.workflowName}
-                </h3>
-
-                <p className="mt-2 text-xs text-zinc-500">
-                  Workflow version{" "}
-                  {execution.workflowVersion}
-                </p>
-
-              </div>
-
-              <span
-                className={`rounded-full px-3 py-1.5 text-xs font-medium capitalize ${
-                  statusStyles[execution.status] ??
-                  "bg-zinc-800 text-zinc-400"
-                }`}
-              >
-                {execution.status}
+              <span className="break-words">
+                {error}
               </span>
 
             </div>
 
-            {/* =================================
-                EXECUTION METADATA
-            ================================== */}
+            <button
+              type="button"
+              onClick={() =>
+                setReloadKey(
+                  (value) => value + 1
+                )
+              }
+              className={controlButton}
+            >
+              <RefreshCw size={14} />
+              Try again
+            </button>
+
+          </div>
+
+        ) : visibleExecution ? (
+
+          <div className="space-y-6 p-4 sm:p-6">
+
+            {/* EXECUTION OVERVIEW */}
+
+            <div className="flex flex-wrap items-center justify-between gap-4">
+
+              <div className="min-w-0">
+
+                <h3 className="break-words text-xl font-semibold">
+                  {visibleExecution.workflowName}
+                </h3>
+
+                <p className="mt-2 text-xs text-zinc-500">
+                  Workflow version{" "}
+                  {visibleExecution.workflowVersion}
+                </p>
+
+              </div>
+
+              <StatusBadge
+                status={visibleExecution.status}
+              />
+
+            </div>
+
+            {/* EXECUTION METADATA */}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 
@@ -756,23 +959,23 @@ export default function ExecutionDetails({
                 {
                   label: "Duration",
                   value: formatDuration(
-                    execution.durationMs
+                    visibleExecution.durationMs
                   ),
                 },
                 {
                   label: "Trigger",
-                  value: execution.trigger,
+                  value: visibleExecution.trigger,
                 },
                 {
                   label: "Started",
                   value: formatDate(
-                    execution.startedAt
+                    visibleExecution.startedAt
                   ),
                 },
                 {
                   label: "Completed",
                   value: formatDate(
-                    execution.completedAt
+                    visibleExecution.completedAt
                   ),
                 },
               ].map((item) => (
@@ -796,38 +999,11 @@ export default function ExecutionDetails({
 
             </div>
 
-            {/* =================================
-                NODE STATISTICS
-            ================================== */}
+            {/* NODE STATISTICS */}
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 
-              {[
-                {
-                  label: "Total nodes",
-                  value: execution.nodeResults.length,
-                  color: "text-white",
-                  icon: Workflow,
-                },
-                {
-                  label: "Completed",
-                  value: completedNodes,
-                  color: "text-emerald-400",
-                  icon: CheckCircle2,
-                },
-                {
-                  label: "Failed",
-                  value: failedNodes,
-                  color: "text-red-400",
-                  icon: AlertCircle,
-                },
-                {
-                  label: "Skipped",
-                  value: skippedNodes,
-                  color: "text-zinc-400",
-                  icon: SkipForward,
-                },
-              ].map((item) => {
+              {nodeStatistics.map((item) => {
                 const Icon = item.icon;
 
                 return (
@@ -847,9 +1023,7 @@ export default function ExecutionDetails({
 
                     </div>
 
-                    <p
-                      className={`mt-3 text-2xl font-semibold ${item.color}`}
-                    >
+                    <p className={`mt-3 text-2xl font-semibold ${item.color}`}>
                       {item.value}
                     </p>
 
@@ -859,19 +1033,119 @@ export default function ExecutionDetails({
 
             </div>
 
-            {/* =================================
-                RETRY AND RECOVERY OVERVIEW
-            ================================== */}
+            {/* DISPLAY PREFERENCES */}
 
-            <ExecutionRetryOverview
-              nodes={execution.nodeResults}
-            />
+            <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
 
-            {/* =================================
-                EXECUTION ERROR INFORMATION
-            ================================== */}
+              <div>
 
-            {execution.error && (
+                <h3 className="text-sm font-medium">
+                  Display preferences
+                </h3>
+
+                <p className="mt-1 text-xs text-zinc-500">
+                  Initially uses your saved account preferences.
+                  Changes here apply only to this dialog.
+                </p>
+
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+
+                <button
+                  type="button"
+                  aria-pressed={showRetryAttempts}
+                  onClick={() =>
+                    setRetryVisibilityOverride(
+                      !showRetryAttempts
+                    )
+                  }
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                    showRetryAttempts
+                      ? "border-violet-500/20 bg-violet-500/10 text-violet-400"
+                      : "border-zinc-800 text-zinc-500"
+                  }`}
+                >
+
+                  {showRetryAttempts
+                    ? <Eye size={15} />
+                    : <EyeOff size={15} />}
+
+                  Retry attempts
+
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={showSkippedNodes}
+                  onClick={() =>
+                    setSkippedVisibilityOverride(
+                      !showSkippedNodes
+                    )
+                  }
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                    showSkippedNodes
+                      ? "border-violet-500/20 bg-violet-500/10 text-violet-400"
+                      : "border-zinc-800 text-zinc-500"
+                  }`}
+                >
+
+                  {showSkippedNodes
+                    ? <Eye size={15} />
+                    : <EyeOff size={15} />}
+
+                  Skipped nodes
+
+                </button>
+
+                {(retryVisibilityOverride !== null ||
+                  skippedVisibilityOverride !== null) && (
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRetryVisibilityOverride(null);
+                      setSkippedVisibilityOverride(null);
+                    }}
+                    className={controlButton}
+                  >
+                    <RotateCcw size={14} />
+                    Use saved preferences
+                  </button>
+
+                )}
+
+              </div>
+
+              <p className="text-xs text-zinc-500">
+
+                Timezone: {dateTimePreferences.timezone}
+
+                {" · "}
+
+                {dateTimePreferences.dateFormat}
+
+                {" · "}
+
+                {dateTimePreferences.timeFormat === "12h"
+                  ? "12-hour clock"
+                  : "24-hour clock"}
+
+              </p>
+
+            </section>
+
+            {/* RETRY OVERVIEW */}
+
+            {showRetryAttempts && (
+              <ExecutionRetryOverview
+                nodes={allNodes}
+              />
+            )}
+
+            {/* EXECUTION ERROR */}
+
+            {visibleExecution.error && (
 
               <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-4">
 
@@ -884,16 +1158,14 @@ export default function ExecutionDetails({
                 </div>
 
                 <p className="mt-2 break-words text-sm text-red-300">
-                  {execution.error}
+                  {visibleExecution.error}
                 </p>
 
               </div>
 
             )}
 
-            {/* =================================
-                WORKFLOW INPUT AND OUTPUT
-            ================================== */}
+            {/* WORKFLOW DATA */}
 
             <section>
 
@@ -905,21 +1177,19 @@ export default function ExecutionDetails({
 
                 <JsonPanel
                   title="Workflow input"
-                  value={execution.input}
+                  value={visibleExecution.input}
                 />
 
                 <JsonPanel
                   title="Workflow output"
-                  value={execution.output}
+                  value={visibleExecution.output}
                 />
 
               </div>
 
             </section>
 
-            {/* =================================
-                NODE EXECUTION LOGS
-            ================================== */}
+            {/* NODE EXECUTION LOGS */}
 
             <section className="space-y-4">
 
@@ -932,65 +1202,93 @@ export default function ExecutionDetails({
                   </h3>
 
                   <p className="mt-1 text-xs text-zinc-500">
-                    Expand a node to inspect
-                    its execution details.
+
+                    Showing {visibleNodes.length} of{" "}
+                    {allNodes.length} nodes.
+
                   </p>
 
                 </div>
 
-                {/* Node expansion controls */}
+                {visibleNodes.length > 0 && (
 
-                {totalNodes > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-2">
 
-                    {retriedNodes > 0 && (
-                      <button
-                        type="button"
-                        onClick={expandRetriedNodes}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/20 bg-violet-500/5 px-3 py-2 text-[11px] text-violet-400 transition hover:bg-violet-500/10"
-                      >
+                    {showRetryAttempts &&
+                      retriedNodes > 0 && (
 
-                        <RefreshCw size={13} />
+                        <button
+                          type="button"
+                          onClick={expandRetriedNodes}
+                          className={controlButton}
+                        >
+                          <RefreshCw size={13} />
+                          Show retried nodes
+                        </button>
 
-                        Show retried nodes
-
-                      </button>
-                    )}
+                      )}
 
                     <button
                       type="button"
-                      onClick={expandAllNodes}
                       disabled={allExpanded}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[11px] text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      onClick={expandAllNodes}
+                      className={controlButton}
                     >
-
                       <ChevronDown size={13} />
-
                       Expand all
-
                     </button>
 
                     <button
                       type="button"
-                      onClick={collapseAllNodes}
                       disabled={!hasExpandedNodes}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[11px] text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      onClick={collapseAllNodes}
+                      className={controlButton}
                     >
-
                       <ChevronRight size={13} />
-
                       Collapse all
-
                     </button>
 
                   </div>
+
                 )}
 
               </div>
 
-              {/* No node results */}
+              {/* HIDDEN NODE INFORMATION */}
 
-              {execution.nodeResults.length === 0 ? (
+              {hiddenNodeCount > 0 && (
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+
+                  <div className="flex items-center gap-2 text-xs text-zinc-500">
+
+                    <EyeOff size={15} />
+
+                    {hiddenNodeCount} skipped{" "}
+                    {hiddenNodeCount === 1
+                      ? "node is"
+                      : "nodes are"}{" "}
+                    hidden.
+
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSkippedVisibilityOverride(true)
+                    }
+                    className="text-xs font-medium text-violet-400"
+                  >
+                    Show skipped nodes
+                  </button>
+
+                </div>
+
+              )}
+
+              {/* EMPTY NODE STATE */}
+
+              {visibleNodes.length === 0 ? (
 
                 <div className="rounded-xl border border-dashed border-zinc-800 p-8 text-center">
 
@@ -1000,7 +1298,11 @@ export default function ExecutionDetails({
                   />
 
                   <p className="mt-3 text-sm text-zinc-400">
-                    No node execution logs available.
+
+                    {allNodes.length === 0
+                      ? "No node execution logs available."
+                      : "All node logs are currently hidden."}
+
                   </p>
 
                 </div>
@@ -1009,23 +1311,21 @@ export default function ExecutionDetails({
 
                 <div className="divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800">
 
-                  {execution.nodeResults.map((node) => {
+                  {visibleNodes.map((node) => {
 
                     const expanded =
                       expandedNodes.includes(
                         node.nodeId
                       );
 
-                    const nodeHasRetryMetadata =
-                      hasRetryMetadata(node);
+                    const errorMessage =
+                      node.errorDetails?.message ??
+                      node.error;
 
                     return (
-
                       <div key={node.nodeId}>
 
-                        {/* =====================
-                            NODE LOG HEADER
-                        ====================== */}
+                        {/* NODE HEADER */}
 
                         <button
                           type="button"
@@ -1033,49 +1333,12 @@ export default function ExecutionDetails({
                             toggleNode(node.nodeId)
                           }
                           aria-expanded={expanded}
-                          className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-zinc-800/30"
+                          className="flex w-full items-center gap-3 p-4 text-left hover:bg-zinc-800/30"
                         >
 
-                          {/* Node status icon */}
-
-                          {node.status === "completed" ? (
-
-                            <CheckCircle2
-                              size={19}
-                              className="shrink-0 text-emerald-400"
-                            />
-
-                          ) : node.status === "failed" ? (
-
-                            <AlertCircle
-                              size={19}
-                              className="shrink-0 text-red-400"
-                            />
-
-                          ) : node.status === "skipped" ? (
-
-                            <SkipForward
-                              size={19}
-                              className="shrink-0 text-zinc-500"
-                            />
-
-                          ) : node.status === "running" ? (
-
-                            <Loader2
-                              size={19}
-                              className="shrink-0 animate-spin text-blue-400"
-                            />
-
-                          ) : (
-
-                            <Clock
-                              size={19}
-                              className="shrink-0 text-amber-400"
-                            />
-
-                          )}
-
-                          {/* Node identification */}
+                          <NodeStatusIcon
+                            status={node.status}
+                          />
 
                           <div className="min-w-0 flex-1">
 
@@ -1087,34 +1350,25 @@ export default function ExecutionDetails({
                               {node.nodeId}
                             </p>
 
-                            {/* Inline retry indicators */}
-
-                            <NodeRetryIndicators
-                              node={node}
-                            />
+                            {showRetryAttempts && (
+                              <NodeRetryIndicators
+                                node={node}
+                              />
+                            )}
 
                           </div>
 
-                          {/* Status badge */}
-
-                          <span
-                            className={`shrink-0 rounded px-2 py-1 text-[11px] capitalize ${
-                              statusStyles[node.status] ??
-                              "bg-zinc-800 text-zinc-400"
-                            }`}
-                          >
-                            {node.status}
-                          </span>
-
-                          {/* Duration */}
+                          <StatusBadge
+                            status={node.status}
+                          />
 
                           <span className="hidden shrink-0 text-xs text-zinc-500 sm:block">
+
                             {formatDuration(
                               node.durationMs
                             )}
-                          </span>
 
-                          {/* Expand indicator */}
+                          </span>
 
                           {expanded ? (
 
@@ -1134,17 +1388,13 @@ export default function ExecutionDetails({
 
                         </button>
 
-                        {/* =====================
-                            EXPANDED NODE DETAILS
-                        ====================== */}
+                        {/* EXPANDED NODE DETAILS */}
 
                         {expanded && (
 
-                          <div className="space-y-4 border-t border-zinc-800 bg-black/10 p-4">
+                          <div className="space-y-4 border-t border-zinc-800 bg-zinc-950/30 p-4">
 
-                            {/* Node timestamps */}
-
-                            <div className="flex flex-wrap gap-5 text-xs text-zinc-500">
+                            <div className="flex flex-wrap gap-4 text-xs text-zinc-500">
 
                               <span>
                                 Started:{" "}
@@ -1169,64 +1419,100 @@ export default function ExecutionDetails({
 
                             </div>
 
-                            {/* Legacy node errors */}
+                            {/* FINAL NODE ERROR */}
 
-                            {node.error &&
-                              (
-                                !node.errorDetails ||
-                                node.error !== node.errorDetails.message
-                              ) && (
+                            {errorMessage && (
 
-                                <div className="break-words rounded-lg bg-red-500/10 p-3 text-xs text-red-400">
+                              <div className="space-y-2 rounded-lg border border-red-500/15 bg-red-500/10 p-3">
 
-                                  {node.error}
+                                <div className="flex items-center gap-2 text-xs font-medium text-red-400">
+
+                                  <AlertCircle size={15} />
+
+                                  Node error
 
                                 </div>
 
-                              )}
+                                <p className="break-words text-xs text-red-400">
+                                  {errorMessage}
+                                </p>
 
-                            {/* =================
-                                RETRY HISTORY
-                            ================== */}
+                                {node.errorDetails && (
 
-                            {nodeHasRetryMetadata && (
+                                  <div className="flex flex-wrap gap-2 text-[11px] text-zinc-400">
 
-                              <RetryAttemptHistory
+                                    <span>
+                                      Code:{" "}
+                                      {node.errorDetails.code}
+                                    </span>
 
-                                {...(
-                                  node.attempts !== undefined
-                                    ? {
-                                        attempts:
-                                          node.attempts,
-                                      }
-                                    : {}
+                                    <span>
+                                      Category:{" "}
+                                      {node.errorDetails.category}
+                                    </span>
+
+                                    {node.errorDetails.statusCode !== undefined && (
+
+                                      <span>
+                                        HTTP:{" "}
+                                        {node.errorDetails.statusCode}
+                                      </span>
+
+                                    )}
+
+                                  </div>
+
                                 )}
 
-                                {...(
-                                  node.retrySummary !== undefined
-                                    ? {
-                                        summary:
-                                          node.retrySummary,
-                                      }
-                                    : {}
-                                )}
+                                {node.error &&
+                                  node.error !== errorMessage && (
 
-                                {...(
-                                  node.errorDetails !== undefined
-                                    ? {
-                                        errorDetails:
-                                          node.errorDetails,
-                                      }
-                                    : {}
-                                )}
+                                    <p className="break-words text-xs text-red-400">
+                                      {node.error}
+                                    </p>
 
-                              />
+                                  )}
+
+                              </div>
 
                             )}
 
-                            {/* =================
-                                NODE INPUT/OUTPUT
-                            ================== */}
+                            {/* RETRY HISTORY */}
+
+                            {showRetryAttempts &&
+                              hasRetryMetadata(node) && (
+
+                                <RetryAttemptHistory
+
+                                  {...(
+                                    node.attempts !== undefined
+                                      ? {
+                                          attempts: node.attempts,
+                                        }
+                                      : {}
+                                  )}
+
+                                  {...(
+                                    node.retrySummary !== undefined
+                                      ? {
+                                          summary: node.retrySummary,
+                                        }
+                                      : {}
+                                  )}
+
+                                  {...(
+                                    node.errorDetails !== undefined
+                                      ? {
+                                          errorDetails: node.errorDetails,
+                                        }
+                                      : {}
+                                  )}
+
+                                />
+
+                              )}
+
+                            {/* NODE INPUT AND OUTPUT */}
 
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
 
@@ -1247,7 +1533,6 @@ export default function ExecutionDetails({
                         )}
 
                       </div>
-
                     );
 
                   })}
@@ -1258,16 +1543,20 @@ export default function ExecutionDetails({
 
             </section>
 
-            {/* =================================
-                EXECUTION IDENTIFIER
-            ================================== */}
+            {/* EXECUTION IDENTIFIER */}
 
             <div className="break-all rounded-lg border border-zinc-800 p-4 text-xs text-zinc-500">
 
-              Execution ID: {execution._id}
+              Execution ID: {visibleExecution._id}
 
             </div>
 
+          </div>
+
+        ) : (
+
+          <div className="p-8 text-center text-sm text-zinc-500">
+            Execution details are unavailable.
           </div>
 
         )}

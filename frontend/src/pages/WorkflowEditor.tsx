@@ -1,5 +1,34 @@
 import type { EditorNodeConfigurationUpdate } from "../features/workflow-editor/editor.types";
 
+import { useAuthStore } from "../store/auth.store";
+import { useSettingsStore } from "../store/settings.store";
+
+import {
+  DEFAULT_APPLICATION_PREFERENCES,
+} from "../types/settings.types";
+
+function getPreferredLayoutDirection(): LayoutDirection {
+  const auth = useAuthStore.getState();
+  const settings = useSettingsStore.getState();
+
+  const identity = auth.user as {
+    id?: string;
+    _id?: string;
+  } | null;
+
+  const userId = identity?.id ?? identity?._id ?? null;
+
+  const preference =
+    auth.isAuthenticated &&
+    userId &&
+    userId === settings.ownerId
+      ? settings.settings?.preferences.workflowLayout ??
+        DEFAULT_APPLICATION_PREFERENCES.workflowLayout
+      : DEFAULT_APPLICATION_PREFERENCES.workflowLayout;
+
+  return preference === "horizontal" ? "LR" : "TB";
+}
+
 import {
   useState,
   useCallback,
@@ -327,7 +356,7 @@ function WorkflowEditorCanvas({
   // Auto Layout state.
 
   const [layoutDirection, setLayoutDirection] =
-    useState<LayoutDirection>("TB");
+    useState<LayoutDirection>(getPreferredLayoutDirection);
 
   const [isLayouting, setIsLayouting] =
     useState(false);
@@ -1044,7 +1073,7 @@ function WorkflowEditorCanvas({
     setNodes(workflow.nodes.map(deserializeNode));
     setEdges(workflow.edges.map(deserializeEdge));
 
-    setLayoutDirection("TB");
+    setLayoutDirection(getPreferredLayoutDirection());
 
     setSelectedNodeId(null);
     setSelectedEdgeId(null);

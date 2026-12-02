@@ -1,8 +1,5 @@
 import mongoose from "mongoose";
-
-import {
-  isDeepStrictEqual,
-} from "node:util";
+import { isDeepStrictEqual } from "node:util";
 
 import Execution from "../models/execution.model.js";
 import Workflow from "../models/workflow.model.js";
@@ -22,43 +19,35 @@ import {
   type NodeExecutionResult,
 } from "../types/execution.types.js";
 
-import {
-  AppError,
-} from "../middleware/error.middleware.js";
-
-import {
-  validateWorkflowGraph,
-} from "../workflows/graph.validator.js";
-
-import {
-  nodeRegistry,
-} from "../workflows/node.registry.js";
-
-import {
-  workflowExecutionEngine,
-} from "../workflows/execution.engine.js";
+import { AppError } from "../middleware/error.middleware.js";
+import { validateWorkflowGraph } from "../workflows/graph.validator.js";
+import { nodeRegistry } from "../workflows/node.registry.js";
+import { workflowExecutionEngine } from "../workflows/execution.engine.js";
 
 import {
   scheduleTriggerConfigSchema,
   type ScheduleTriggerConfig,
 } from "../triggers/schedule/schedule.validator.js";
 
-const MAX_EXECUTION_TIME = 60000;
+import {
+  executionNotificationService,
+} from "./execution-notification.service.js";
 
-// Supported execution trigger types.
+// ==========================================
+// EXECUTION CONFIGURATION
+// ==========================================
+
+const MAX_EXECUTION_TIME = 60000;
 
 type SupportedExecutionTrigger =
   | ExecutionTrigger.MANUAL
   | ExecutionTrigger.WEBHOOK
   | ExecutionTrigger.SCHEDULE;
 
-// Map execution sources to workflow trigger nodes.
-
 const triggerNodeTypes: Record<
   SupportedExecutionTrigger,
   NodeType
 > = {
-
   [ExecutionTrigger.MANUAL]:
     NodeType.MANUAL_TRIGGER,
 
@@ -69,19 +58,18 @@ const triggerNodeTypes: Record<
     NodeType.SCHEDULE_TRIGGER,
 };
 
-// Validate that the workflow trigger matches
-// the requested execution source.
+// ==========================================
+// VALIDATE EXECUTION TRIGGER
+// ==========================================
 
 const validateExecutionTrigger = (
   nodes: WorkflowNode[],
   trigger: SupportedExecutionTrigger
 ): WorkflowNode => {
-
   const expectedNodeType =
     triggerNodeTypes[trigger];
 
   if (!expectedNodeType) {
-
     throw new AppError(
       400,
       "Unsupported execution trigger"
@@ -94,7 +82,6 @@ const validateExecutionTrigger = (
   );
 
   if (triggerNodes.length !== 1) {
-
     throw new AppError(
       400,
       "Workflow must contain exactly one trigger node"
@@ -107,7 +94,6 @@ const validateExecutionTrigger = (
     !triggerNode ||
     triggerNode.type !== expectedNodeType
   ) {
-
     throw new AppError(
       400,
       `Workflow requires a ${trigger} trigger`
@@ -117,18 +103,14 @@ const validateExecutionTrigger = (
   return triggerNode;
 };
 
-// Verify scheduled execution against the
-// actual workflow snapshot.
+// ==========================================
+// VALIDATE SCHEDULE CONFIGURATION
+// ==========================================
 
 const validateScheduleConfiguration = (
-
   triggerNode: WorkflowNode,
-
-  expectedConfiguration:
-    ScheduleTriggerConfig
-
+  expectedConfiguration: ScheduleTriggerConfig
 ): ScheduleTriggerConfig => {
-
   const actualResult =
     scheduleTriggerConfigSchema.safeParse(
       triggerNode.config
@@ -143,7 +125,6 @@ const validateScheduleConfiguration = (
     !actualResult.success ||
     !expectedResult.success
   ) {
-
     throw new AppError(
       400,
       "Invalid schedule configuration"
@@ -156,7 +137,6 @@ const validateScheduleConfiguration = (
       expectedResult.data
     )
   ) {
-
     throw new AppError(
       409,
       "Schedule configuration no longer matches the workflow"
@@ -166,29 +146,22 @@ const validateScheduleConfiguration = (
   return actualResult.data;
 };
 
-// Execute a workflow using an authorized execution source.
+// ==========================================
+// INTERNAL WORKFLOW EXECUTION
+// ==========================================
 
 const executeWorkflowInternal = async (
-
   ownerId: string,
-
   workflowId: string,
-
   input: Record<string, unknown>,
-
   trigger: SupportedExecutionTrigger,
-
-  expectedScheduleConfiguration?:
-    ScheduleTriggerConfig
-
+  expectedScheduleConfiguration?: ScheduleTriggerConfig
 ) => {
-
-  // 1. Validate identifiers.
+  // Validate identifiers.
 
   if (
     !mongoose.isObjectIdOrHexString(workflowId)
   ) {
-
     throw new AppError(
       400,
       "Invalid workflow ID"
@@ -198,46 +171,40 @@ const executeWorkflowInternal = async (
   if (
     !mongoose.isObjectIdOrHexString(ownerId)
   ) {
-
     throw new AppError(
       401,
       "Invalid user identity"
     );
   }
 
-  // 2. Find the owned workflow.
+  // Load owned workflow.
 
   const workflow = await Workflow.findOne({
-
     _id: workflowId,
-
     ownerId,
   });
 
   if (!workflow) {
-
     throw new AppError(
       404,
       "Workflow not found"
     );
   }
 
-  // 3. Require an active workflow.
+  // Require an active workflow.
 
   if (
     workflow.status !== WorkflowStatus.ACTIVE
   ) {
-
     throw new AppError(
       409,
       "Activate the workflow before execution"
     );
   }
 
-  // 4. Preserve workflow snapshot.
+  // Preserve the workflow snapshot.
 
-  const snapshot =
-    workflow.toObject();
+  const snapshot = workflow.toObject();
 
   const nodes: WorkflowNode[] =
     snapshot.nodes;
@@ -245,26 +212,22 @@ const executeWorkflowInternal = async (
   const edges: WorkflowEdge[] =
     snapshot.edges;
 
-  // 5. Validate workflow graph.
+  // Validate the workflow graph.
 
   const validation = validateWorkflowGraph(
-
     nodes,
-
     edges,
-
     true
   );
 
   if (!validation.valid) {
-
     throw new AppError(
       400,
       validation.errors.join("; ")
     );
   }
 
-  // 6. Validate execution source.
+  // Validate the execution source.
 
   const triggerNode =
     validateExecutionTrigger(
@@ -274,15 +237,10 @@ const executeWorkflowInternal = async (
 
   let executionInput = input;
 
-  // Scheduled executions must match the saved
-  // workflow trigger configuration.
-
   if (
     trigger === ExecutionTrigger.SCHEDULE
   ) {
-
     if (!expectedScheduleConfiguration) {
-
       throw new AppError(
         400,
         "Scheduled execution configuration is required"
@@ -291,22 +249,17 @@ const executeWorkflowInternal = async (
 
     const configuration =
       validateScheduleConfiguration(
-
         triggerNode,
-
         expectedScheduleConfiguration
       );
 
-    executionInput =
-      configuration.input;
+    executionInput = configuration.input;
   }
 
-  // 7. Check supported node handlers.
+  // Check supported node handlers.
 
   for (const node of nodes) {
-
     if (!nodeRegistry.has(node.type)) {
-
       throw new AppError(
         400,
         `Unsupported node type: ${node.type}`
@@ -314,124 +267,98 @@ const executeWorkflowInternal = async (
     }
   }
 
-  // 8. Initialize execution record.
+  // Create the execution record.
 
   const execution = await Execution.create({
-
     workflowId: workflow._id,
-
     ownerId,
 
     workflowName: workflow.name,
-
     workflowVersion: workflow.version,
 
     workflowSnapshot: {
-
       nodes,
-
       edges,
     },
 
     status: ExecutionStatus.PENDING,
-
     trigger,
 
     input: executionInput,
 
     nodeResults: nodes.map((node) => ({
-
       nodeId: node.id,
-
       nodeLabel: node.label,
-
       status: NodeExecutionStatus.PENDING,
     })),
   });
 
   const startedAt = new Date();
 
-  // 9. Initialize execution context.
+  // Initialize execution context.
 
   const abortController =
     new AbortController();
 
   const context: ExecutionContext = {
-
     executionId: execution.id,
-
     workflowId,
-
     ownerId,
 
     triggerInput: executionInput,
-
     nodeOutputs: new Map(),
 
     signal: abortController.signal,
   };
 
-  // 10. Mark execution as running.
+  // Mark execution as running.
 
   await Execution.updateOne(
-
     {
       _id: execution._id,
+      ownerId,
     },
-
     {
       $set: {
-
         status: ExecutionStatus.RUNNING,
-
         startedAt,
       },
     }
   );
 
   const timeout = setTimeout(() => {
-
     abortController.abort(
       new Error(
         "Workflow execution timed out"
       )
     );
-
   }, MAX_EXECUTION_TIME);
 
-  // 11. Persist individual node progress.
+  // Persist individual node execution progress.
 
   const persistNodeResult = async (
     result: NodeExecutionResult
   ): Promise<void> => {
-
     const updateResult =
       await Execution.updateOne(
-
         {
-
           _id: execution._id,
+          ownerId,
 
           "nodeResults.nodeId":
             result.nodeId,
         },
-
         {
-
           $set: {
-
             "nodeResults.$": result,
           },
         },
-
         {
-
           runValidators: true,
         }
       );
 
     if (updateResult.matchedCount !== 1) {
-
       throw new Error(
         "Unable to persist node execution result"
       );
@@ -439,16 +366,12 @@ const executeWorkflowInternal = async (
   };
 
   try {
-
-    // 12. Execute workflow.
+    // Execute the workflow.
 
     const result =
       await workflowExecutionEngine.execute({
-
         nodes,
-
         edges,
-
         context,
 
         onNodeUpdate: persistNodeResult,
@@ -456,34 +379,29 @@ const executeWorkflowInternal = async (
 
     const completedAt = new Date();
 
-    // 13. Mark execution as completed.
+    // Persist successful execution.
 
     await Execution.updateOne(
-
       {
-
         _id: execution._id,
+        ownerId,
       },
-
       {
-
         $set: {
-
           status: ExecutionStatus.COMPLETED,
-
           output: result.output,
-
           completedAt,
 
-          durationMs:
+          durationMs: Math.max(
+            0,
             completedAt.getTime() -
-            startedAt.getTime(),
+              startedAt.getTime()
+          ),
         },
       }
     );
 
   } catch (error) {
-
     const completedAt = new Date();
 
     const errorMessage =
@@ -491,28 +409,25 @@ const executeWorkflowInternal = async (
         ? error.message
         : "Unknown execution error";
 
-    // 14. Mark execution as failed.
+    // Persist failed execution.
 
     await Execution.updateOne(
-
       {
-
         _id: execution._id,
+        ownerId,
       },
-
       {
-
         $set: {
-
           status: ExecutionStatus.FAILED,
 
           error: errorMessage,
-
           completedAt,
 
-          durationMs:
+          durationMs: Math.max(
+            0,
             completedAt.getTime() -
-            startedAt.getTime(),
+              startedAt.getTime()
+          ),
         },
       }
     );
@@ -520,16 +435,12 @@ const executeWorkflowInternal = async (
     // Skip nodes that have not started.
 
     await Execution.updateOne(
-
       {
-
         _id: execution._id,
+        ownerId,
       },
-
       {
-
         $set: {
-
           "nodeResults.$[node].status":
             NodeExecutionStatus.SKIPPED,
 
@@ -537,9 +448,7 @@ const executeWorkflowInternal = async (
             completedAt,
         },
       },
-
       {
-
         arrayFilters: [
           {
             "node.status":
@@ -550,104 +459,173 @@ const executeWorkflowInternal = async (
     );
 
   } finally {
-
     clearTimeout(timeout);
   }
 
-  // 15. Return persisted execution.
+  // Load the persisted execution.
 
   const finalExecution =
-    await Execution.findById(
-      execution._id
-    );
+    await Execution.findOne({
+      _id: execution._id,
+      ownerId,
+    });
 
   if (!finalExecution) {
-
     throw new AppError(
       500,
       "Execution record unavailable"
     );
   }
 
+  // ========================================
+  // TYPE-SAFE NOTIFICATION INTEGRATION
+  // ========================================
+
+  try {
+    const workflowName =
+      typeof finalExecution.workflowName === "string"
+        ? finalExecution.workflowName
+        : "Workflow";
+
+    const executionStatus =
+      typeof finalExecution.status === "string"
+        ? finalExecution.status
+        : undefined;
+
+    const executionTrigger =
+      typeof finalExecution.trigger === "string"
+        ? finalExecution.trigger
+        : trigger;
+
+    const durationMs =
+      typeof finalExecution.durationMs === "number" &&
+      Number.isFinite(finalExecution.durationMs) &&
+      finalExecution.durationMs >= 0
+        ? finalExecution.durationMs
+        : undefined;
+
+    // Publish only confirmed terminal outcomes.
+
+    if (
+      executionStatus === ExecutionStatus.COMPLETED ||
+      executionStatus === ExecutionStatus.FAILED
+    ) {
+      await executionNotificationService.publish({
+        ownerId,
+
+        executionId:
+          String(finalExecution._id),
+
+        workflowId:
+          String(finalExecution.workflowId),
+
+        workflowName,
+
+        status: executionStatus,
+
+        trigger: executionTrigger,
+
+        ...(durationMs !== undefined
+          ? { durationMs }
+          : {}),
+
+        nodeResults:
+          finalExecution.nodeResults.map((node) => {
+            const summary = node.retrySummary;
+
+            const retryCount =
+              typeof summary?.retryCount === "number" &&
+              Number.isSafeInteger(summary.retryCount) &&
+              summary.retryCount >= 0
+                ? summary.retryCount
+                : Math.max(
+                    0,
+                    (Array.isArray(node.attempts)
+                      ? node.attempts.length
+                      : 0) - 1
+                  );
+
+            return {
+              status:
+                typeof node.status === "string"
+                  ? node.status
+                  : NodeExecutionStatus.PENDING,
+
+              retrySummary: {
+                retryCount,
+
+                retriesExhausted:
+                  summary?.retriesExhausted === true,
+              },
+            };
+          }),
+      });
+    }
+
+  } catch {
+    // Notification errors must never change
+    // the persisted execution outcome.
+
+    console.warn(
+      "[WorkflowExecution] Notification publishing failed",
+      {
+        executionId:
+          String(finalExecution._id),
+      }
+    );
+  }
+
   return finalExecution.toJSON();
 };
 
-// Execute a workflow manually.
-//
-// Public execution controllers continue
-// using this function exclusively.
+// ==========================================
+// MANUAL EXECUTION
+// ==========================================
 
 export const executeWorkflow = async (
-
   ownerId: string,
-
   workflowId: string,
-
   input: Record<string, unknown> = {}
-
 ) => {
-
   return executeWorkflowInternal(
-
     ownerId,
-
     workflowId,
-
     input,
-
     ExecutionTrigger.MANUAL
   );
 };
 
-// Execute a workflow through an authenticated webhook.
+// ==========================================
+// WEBHOOK EXECUTION
+// ==========================================
 
 export const executeWebhookWorkflow = async (
-
   ownerId: string,
-
   workflowId: string,
-
   payload: Record<string, unknown>
-
 ) => {
-
   return executeWorkflowInternal(
-
     ownerId,
-
     workflowId,
-
     payload,
-
     ExecutionTrigger.WEBHOOK
   );
 };
 
-// Execute a workflow through the internal scheduler.
-//
-// The scheduler must acquire a valid execution
-// claim before invoking this function.
+// ==========================================
+// SCHEDULED EXECUTION
+// ==========================================
 
 export const executeScheduledWorkflow = async (
-
   ownerId: string,
-
   workflowId: string,
-
   configuration: ScheduleTriggerConfig
-
 ) => {
-
   return executeWorkflowInternal(
-
     ownerId,
-
     workflowId,
-
     configuration.input,
-
     ExecutionTrigger.SCHEDULE,
-
     configuration
   );
 };

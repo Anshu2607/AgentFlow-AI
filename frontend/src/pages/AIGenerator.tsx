@@ -34,6 +34,12 @@ import axios from "axios";
 import WorkflowPreview from "../components/WorkflowPreview";
 
 import {
+  formatDateTime,
+  formatDuration,
+  useDateTimePreferences,
+} from "../utils/dateTime.utils";
+
+import {
   generationService,
 } from "../services/generation.service";
 
@@ -135,15 +141,7 @@ const getErrorMessage = (
 
 // Formatting utilities.
 
-const formatDate = (value: string): string =>
-  new Date(value).toLocaleString();
 
-const formatDuration = (
-  value?: number
-): string =>
-  value === undefined || value === null
-    ? "—"
-    : `${(value / 1000).toFixed(2)}s`;
 
 const getNodeIcon = (type: string) => {
   switch (type) {
@@ -198,6 +196,10 @@ const getNodeColor = (type: string): string => {
 // Main AI Generator page.
 
 export default function AIGenerator() {
+  const dateTimePreferences = useDateTimePreferences();
+
+  const formatDate = (value: string): string =>
+    formatDateTime(value, dateTimePreferences);
   const navigate = useNavigate();
 
   const location = useLocation();

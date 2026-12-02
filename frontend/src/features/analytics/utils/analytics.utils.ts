@@ -15,6 +15,13 @@ import type {
   RetryErrorCategory,
 } from "../../../types/retry.types";
 
+import {
+  formatDate,
+  formatDateTime,
+  getDateTimePreferences,
+  normalizeTimezone,
+} from "../../../utils/dateTime.utils";
+
 // ==========================================
 // ANALYTICS PERIOD LABELS
 // ==========================================
@@ -158,12 +165,15 @@ export const ANALYTICS_CHART_COLORS = {
   running: "#3b82f6",
   pending: "#f59e0b",
   cancelled: "#71717a",
+
   duration: "#38bdf8",
   retries: "#a78bfa",
   recovered: "#34d399",
   exhausted: "#f87171",
+
   grid: "#27272a",
   axis: "#71717a",
+
   tooltipBackground: "#18181b",
   tooltipBorder: "#3f3f46",
   tooltipText: "#e4e4e7",
@@ -173,14 +183,14 @@ export const ANALYTICS_CHART_COLORS = {
 // VALID NUMERIC VALUE
 // ==========================================
 
-const isValidNumber = (
+function isValidNumber(
   value: unknown
-): value is number => {
+): value is number {
   return (
     typeof value === "number" &&
     Number.isFinite(value)
   );
-};
+}
 
 // ==========================================
 // FORMAT NUMBERS
@@ -190,7 +200,6 @@ export const formatAnalyticsNumber = (
   value?: number | null,
   maximumFractionDigits = 0
 ): string => {
-
   if (!isValidNumber(value)) {
     return "—";
   }
@@ -210,7 +219,6 @@ export const formatAnalyticsNumber = (
 export const formatCompactNumber = (
   value?: number | null
 ): string => {
-
   if (!isValidNumber(value)) {
     return "—";
   }
@@ -233,7 +241,6 @@ export const formatAnalyticsPercentage = (
   value?: number | null,
   precision = 1
 ): string => {
-
   if (!isValidNumber(value)) {
     return "—";
   }
@@ -248,7 +255,6 @@ export const formatAnalyticsPercentage = (
 export const formatAnalyticsDuration = (
   durationMs?: number | null
 ): string => {
-
   if (
     !isValidNumber(durationMs) ||
     durationMs < 0
@@ -294,7 +300,6 @@ export const formatAnalyticsDuration = (
 export const formatNodeType = (
   nodeType: string
 ): string => {
-
   return (
     NODE_TYPE_LABELS[nodeType] ??
     nodeType
@@ -313,7 +318,6 @@ export const formatNodeType = (
 export const formatErrorCategory = (
   category: RetryErrorCategory
 ): string => {
-
   return (
     ERROR_CATEGORY_LABELS[category] ??
     "Unknown Error"
@@ -321,50 +325,42 @@ export const formatErrorCategory = (
 };
 
 // ==========================================
+// ANALYTICS DATE/TIME PREFERENCES
+// ==========================================
+
+function getAnalyticsDateTimePreferences(
+  timezone?: string
+) {
+  const preferences =
+    getDateTimePreferences();
+
+  return {
+    ...preferences,
+
+    timezone: normalizeTimezone(
+      timezone ?? preferences.timezone
+    ),
+  };
+}
+
+// ==========================================
 // FORMAT ANALYTICS DATE
 // ==========================================
 
 export const formatAnalyticsDate = (
   value?: string | null,
-  timezone = "UTC"
+  timezone?: string
 ): string => {
-
   if (!value) {
     return "—";
   }
 
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  const options: Intl.DateTimeFormatOptions = {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: timezone,
-  };
-
-  try {
-
-    return new Intl.DateTimeFormat(
-      "en-GB",
-      options
-    ).format(date);
-
-  } catch {
-
-    return new Intl.DateTimeFormat(
-      "en-GB",
-      {
-        ...options,
-        timeZone: "UTC",
-      }
-    ).format(date);
-  }
+  return formatDateTime(
+    value,
+    getAnalyticsDateTimePreferences(
+      timezone
+    )
+  );
 };
 
 // ==========================================
@@ -374,56 +370,37 @@ export const formatAnalyticsDate = (
 export const formatChartTimestamp = (
   timestamp: string,
   granularity: AnalyticsGranularity,
-  timezone = "UTC"
+  timezone?: string
 ): string => {
-
   const date = new Date(timestamp);
 
   if (Number.isNaN(date.getTime())) {
     return "—";
   }
 
-  const options: Intl.DateTimeFormatOptions =
-    granularity === "hour"
-      ? {
-          day: "numeric",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-          timeZone: timezone,
-        }
-      : {
-          day: "numeric",
-          month: "short",
-          timeZone: timezone,
-        };
+  const preferences =
+    getAnalyticsDateTimePreferences(
+      timezone
+    );
 
-  let formatted: string;
-
-  try {
-
-    formatted =
-      new Intl.DateTimeFormat(
-        "en-GB",
-        options
-      ).format(date);
-
-  } catch {
-
-    formatted =
-      new Intl.DateTimeFormat(
-        "en-GB",
-        {
-          ...options,
-          timeZone: "UTC",
-        }
-      ).format(date);
+  if (granularity === "hour") {
+    return formatDateTime(
+      date,
+      preferences,
+      {
+        includeTimezone: true,
+      }
+    );
   }
 
+  const formattedDate = formatDate(
+    date,
+    preferences
+  );
+
   return granularity === "week"
-    ? `Week of ${formatted}`
-    : formatted;
+    ? `Week of ${formattedDate}`
+    : formattedDate;
 };
 
 // ==========================================
@@ -461,14 +438,12 @@ export const formatMetricComparison = (
   comparison?: AnalyticsMetricComparison,
   options: MetricTrendOptions = {}
 ): MetricTrend => {
-
   if (
     !comparison ||
     !isValidNumber(
       comparison.absoluteChange
     )
   ) {
-
     return {
       direction: "unavailable",
       tone: "neutral",
@@ -507,7 +482,6 @@ export const formatMetricComparison = (
         : "negative";
 
   if (!isValidNumber(change)) {
-
     return {
       direction,
       tone,
@@ -542,12 +516,14 @@ export const formatMetricComparison = (
 export interface ExecutionChartPoint {
   timestamp: string;
   label: string;
+
   total: number;
   completed: number;
   failed: number;
   cancelled: number;
   running: number;
   pending: number;
+
   averageDurationMs: number | null;
   successRate: number | null;
 }
@@ -559,19 +535,15 @@ export interface ExecutionChartPoint {
 export const prepareExecutionChartData = (
   points: ExecutionTrendPoint[],
   granularity: AnalyticsGranularity,
-  timezone = "UTC"
+  timezone?: string
 ): ExecutionChartPoint[] => {
-
   return [...points]
-
     .sort(
       (first, second) =>
         new Date(first.timestamp).getTime() -
         new Date(second.timestamp).getTime()
     )
-
     .map((point) => ({
-
       ...point,
 
       label: formatChartTimestamp(
@@ -589,10 +561,12 @@ export const prepareExecutionChartData = (
 export interface RetryChartPoint {
   timestamp: string;
   label: string;
+
   totalRetries: number;
   retriedNodes: number;
   recoveredNodes: number;
   exhaustedNodes: number;
+
   recoveryRate: number | null;
 }
 
@@ -603,19 +577,15 @@ export interface RetryChartPoint {
 export const prepareRetryChartData = (
   points: RetryTrendPoint[],
   granularity: AnalyticsGranularity,
-  timezone = "UTC"
+  timezone?: string
 ): RetryChartPoint[] => {
-
   return [...points]
-
     .sort(
       (first, second) =>
         new Date(first.timestamp).getTime() -
         new Date(second.timestamp).getTime()
     )
-
     .map((point) => ({
-
       ...point,
 
       label: formatChartTimestamp(
@@ -644,17 +614,13 @@ export const prepareRetryChartData = (
 
 export const getAnalyticsBrowserTimezone =
   (): string => {
-
     try {
-
       return (
         Intl.DateTimeFormat()
           .resolvedOptions()
           .timeZone || "UTC"
       );
-
     } catch {
-
       return "UTC";
     }
   };
@@ -666,7 +632,6 @@ export const getAnalyticsBrowserTimezone =
 export const formatDateInputValue = (
   date: Date
 ): string => {
-
   if (Number.isNaN(date.getTime())) {
     return "";
   }
@@ -683,7 +648,6 @@ export const createDefaultCustomDateRange =
     startDate: string;
     endDate: string;
   } => {
-
     const end = new Date();
 
     const start = new Date(
@@ -692,7 +656,6 @@ export const createDefaultCustomDateRange =
     );
 
     return {
-
       startDate:
         formatDateInputValue(start),
 

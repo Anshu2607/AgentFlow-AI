@@ -1,4 +1,8 @@
 import {
+  formatDate as formatPreferredDate,
+  useDateTimePreferences,
+} from "../../../utils/dateTime.utils";
+import {
   KeyRound,
   Fingerprint,
   UserRound,
@@ -67,29 +71,7 @@ const getCredentialIcon = (
   }
 };
 
-const formatDate = (
-  value?: string | null
-): string => {
 
-  if (!value) {
-    return "Never";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Unavailable";
-  }
-
-  return date.toLocaleDateString(
-    undefined,
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }
-  );
-};
 
 export default function CredentialCard({
   credential,
@@ -98,6 +80,14 @@ export default function CredentialCard({
   onToggle,
   onDelete,
 }: CredentialCardProps) {
+  const dateTimePreferences = useDateTimePreferences();
+
+  const formatDate = (value?: string | null): string =>
+    formatPreferredDate(
+      value,
+      dateTimePreferences,
+      value ? "Unavailable" : "Never"
+    );
 
   const definition =
     getCredentialTypeDefinition(

@@ -1,35 +1,144 @@
 import mongoose from "mongoose";
+
 import { env } from "./env.js";
 
-export const connectDatabase = async (): Promise<void> => {
-  try {
-    const connection = await mongoose.connect(
-      env.MONGODB_URI,
-      {
-        serverSelectionTimeoutMS: 5000,
-        maxPoolSize: 10,
-      }
-    );
+// ==========================================
+// DATABASE CONFIGURATION
+// ==========================================
 
-    console.log("MongoDB connected successfully");
-    console.log(`Database: ${connection.connection.name}`);
-    console.log(`Host: ${connection.connection.host}`);
+const isProduction =
+  env.NODE_ENV === "production";
 
-  } catch (error) {
-    console.error("MongoDB connection failed:", error);
-    throw error;
+mongoose.set("strictQuery", true);
+
+mongoose.set("bufferCommands", false);
+
+// ==========================================
+// SAFE ERROR LOGGING
+// ==========================================
+
+function logDatabaseError(
+  message: string,
+  error: unknown
+): void {
+
+  if (!isProduction) {
+
+    console.error(message, error);
+
+    return;
   }
-};
 
-export const disconnectDatabase = async (): Promise<void> => {
-  await mongoose.disconnect();
-  console.log("MongoDB disconnected successfully");
-};
+  console.error(message, {
+    errorType:
+      error instanceof Error
+        ? error.name
+        : "UnknownError",
+  });
+}
+
+// ==========================================
+// CONNECT DATABASE
+// ==========================================
+
+export const connectDatabase =
+  async (): Promise<void> => {
+
+    if (mongoose.connection.readyState === 1) {
+      return;
+    }
+
+    try {
+
+      const connection = await mongoose.connect(
+        env.MONGODB_URI,
+        {
+          serverSelectionTimeoutMS: 10000,
+
+          connectTimeoutMS: 10000,
+
+          socketTimeoutMS: 60000,
+
+          waitQueueTimeoutMS: 10000,
+
+          maxPoolSize: 10,
+
+          minPoolSize: 0,
+
+          maxIdleTimeMS: 60000,
+
+          heartbeatFrequencyMS: 10000,
+
+          autoIndex: true,
+        }
+      );
+
+      console.log(
+        "[Database] MongoDB connected successfully."
+      );
+
+      if (!isProduction) {
+
+        console.log(
+          `[Database] Name: ${connection.connection.name}`
+        );
+
+        console.log(
+          `[Database] Host: ${connection.connection.host}`
+        );
+      }
+
+    } catch (error) {
+
+      logDatabaseError(
+        "[Database] Connection failed.",
+        error
+      );
+
+      throw error;
+    }
+  };
+
+// ==========================================
+// DISCONNECT DATABASE
+// ==========================================
+
+export const disconnectDatabase =
+  async (): Promise<void> => {
+
+    if (mongoose.connection.readyState === 0) {
+      return;
+    }
+
+    await mongoose.disconnect();
+
+    console.log(
+      "[Database] MongoDB disconnected successfully."
+    );
+  };
+
+// ==========================================
+// DATABASE CONNECTION EVENTS
+// ==========================================
 
 mongoose.connection.on("disconnected", () => {
-  console.warn("MongoDB connection disconnected");
+
+  console.warn(
+    "[Database] MongoDB connection disconnected."
+  );
+});
+
+mongoose.connection.on("reconnected", () => {
+
+  console.log(
+    "[Database] MongoDB connection restored."
+  );
 });
 
 mongoose.connection.on("error", (error) => {
-  console.error("MongoDB connection error:", error);
+
+  logDatabaseError(
+    "[Database] Connection error.",
+    error
+  );
 });

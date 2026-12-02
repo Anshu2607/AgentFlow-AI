@@ -1,4 +1,8 @@
 import {
+  formatDateTime,
+  useDateTimePreferences,
+} from "../../../utils/dateTime.utils";
+import {
   Save,
   Loader2,
   CheckCircle2,
@@ -39,6 +43,7 @@ export default function WorkflowSaveToolbar({
   loading,
   onSave,
 }: WorkflowSaveToolbarProps) {
+  const dateTimePreferences = useDateTimePreferences();
 
   const statusOptions = {
     idle: {
@@ -78,7 +83,7 @@ export default function WorkflowSaveToolbar({
   const StatusIcon = currentStatus.icon;
 
   const formattedDate = lastSavedAt
-    ? new Date(lastSavedAt).toLocaleString()
+    ? formatDateTime(lastSavedAt, dateTimePreferences)
     : null;
 
   const disableSave =

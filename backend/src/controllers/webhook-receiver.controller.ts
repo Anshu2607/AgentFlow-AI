@@ -21,17 +21,30 @@ import {
 } from "../services/execution.service.js";
 
 import {
+  triggerNotificationService,
+} from "../services/trigger-notification.service.js";
+
+import {
   ExecutionStatus,
 } from "../types/execution.types.js";
 
-// Limit simultaneous webhook executions
-// within this server process.
+// ==========================================
+// CONCURRENCY PROTECTION
+// ==========================================
 
 const MAX_CONCURRENT_EXECUTIONS = 5;
 
 let activeExecutions = 0;
 
-// Receive an authenticated webhook request.
+interface AuthenticatedEventContext {
+  ownerId: string;
+  workflowId: string;
+  recordId: string;
+}
+
+// ==========================================
+// RECEIVE WEBHOOK
+// ==========================================
 
 export const receiveWebhook = async (
   req: Request,
@@ -41,32 +54,38 @@ export const receiveWebhook = async (
 
   let recordId: string | undefined;
 
+  let executionId: string | undefined;
+
   let executionSlotAcquired = false;
 
-  res.setHeader(
-    "Cache-Control",
-    "no-store"
-  );
+  let eventClaimed = false;
+
+  let executionReturned = false;
+
+  let executionReportedFailure = false;
+
+  let eventFinalized = false;
+
+  let authenticatedEvent:
+    AuthenticatedEventContext | undefined;
+
+  res.setHeader("Cache-Control", "no-store");
 
   try {
+    // 1. Validate endpoint.
 
-    // 1. Validate endpoint identifier.
-
-    const endpointId =
-      req.params.endpointId;
+    const endpointId = req.params.endpointId;
 
     if (typeof endpointId !== "string") {
-
       throw new WebhookServiceError(
         400,
         "Invalid webhook endpoint."
       );
     }
 
-    // 2. Require a raw JSON request body.
+    // 2. Validate raw request body.
 
     if (!req.is("application/json")) {
-
       throw new WebhookServiceError(
         415,
         "Content-Type must be application/json."
@@ -74,7 +93,6 @@ export const receiveWebhook = async (
     }
 
     if (!Buffer.isBuffer(req.body)) {
-
       throw new WebhookServiceError(
         400,
         "Raw webhook payload is required."
@@ -84,17 +102,11 @@ export const receiveWebhook = async (
     // 3. Apply concurrency protection.
 
     if (
-      activeExecutions >=
-      MAX_CONCURRENT_EXECUTIONS
+      activeExecutions >= MAX_CONCURRENT_EXECUTIONS
     ) {
-
-      res.setHeader(
-        "Retry-After",
-        "5"
-      );
+      res.setHeader("Retry-After", "5");
 
       res.status(503).json({
-
         success: false,
 
         message:
@@ -105,14 +117,12 @@ export const receiveWebhook = async (
     }
 
     activeExecutions++;
-
     executionSlotAcquired = true;
 
-    // 4. Authenticate and reserve event.
+    // 4. Authenticate and reserve the event.
 
     const event =
       await webhookReceiverService.receive({
-
         endpointId,
 
         headers: req.headers,
@@ -123,18 +133,14 @@ export const receiveWebhook = async (
     // 5. Ignore duplicate events.
 
     if (event.duplicate) {
-
       res.status(200).json({
-
         success: true,
 
         message:
           "Duplicate webhook event ignored.",
 
         data: {
-
           eventId: event.eventId,
-
           duplicate: true,
         },
       });
@@ -144,7 +150,7 @@ export const receiveWebhook = async (
 
     recordId = event.recordId;
 
-    // 6. Atomically claim the event.
+    // 6. Atomically claim event ownership.
 
     const claimed =
       await webhookEventService.markProcessing(
@@ -152,10 +158,6 @@ export const receiveWebhook = async (
       );
 
     if (!claimed) {
-
-      // Do not modify an event claimed
-      // by another execution.
-
       recordId = undefined;
 
       throw new WebhookServiceError(
@@ -164,45 +166,51 @@ export const receiveWebhook = async (
       );
     }
 
+    eventClaimed = true;
+
+    // Notification ownership is established
+    // only after authentication and claiming.
+
+    authenticatedEvent = {
+      ownerId: event.ownerId,
+      workflowId: event.workflowId,
+      recordId,
+    };
+
     // 7. Execute the associated workflow.
-    // Owner and workflow IDs come exclusively
-    // from the authenticated webhook record.
 
     const execution =
       await executeWebhookWorkflow(
-
         event.ownerId,
-
         event.workflowId,
-
         event.payload
       );
 
-    const executionId =
-      String(execution._id);
+    executionReturned = true;
 
-    // 8. Associate the execution with the event.
+    executionReportedFailure =
+      execution.status === ExecutionStatus.FAILED;
+
+    executionId = String(execution._id);
+
+    // 8. Associate execution with webhook event.
 
     const attached =
       await webhookEventService.attachExecution(
-
         recordId,
-
         executionId
       );
 
     if (!attached) {
-
       throw new Error(
         "Unable to associate webhook execution."
       );
     }
 
-    // 9. Persist the final event status.
+    // 9. Finalize the event status.
 
     const completed =
-      execution.status ===
-      ExecutionStatus.COMPLETED;
+      execution.status === ExecutionStatus.COMPLETED;
 
     const finalized = completed
 
@@ -215,50 +223,81 @@ export const receiveWebhook = async (
         );
 
     if (!finalized) {
-
       throw new Error(
         "Unable to finalize webhook event."
       );
     }
 
-    // 10. Return execution metadata only.
-    // Never expose workflow output, secrets,
-    // or internal execution errors publicly.
+    eventFinalized = true;
+
+    // 10. Return safe execution metadata.
 
     res.status(200).json({
-
       success: true,
 
       message:
         "Webhook event processed.",
 
       data: {
-
         eventId: event.eventId,
-
         duplicate: false,
-
         executionId,
-
         status: execution.status,
       },
     });
 
   } catch (error) {
 
-    if (recordId) {
+    // Only modify an event claimed by
+    // this request and not already finalized.
 
+    if (
+      recordId &&
+      eventClaimed &&
+      !eventFinalized
+    ) {
       await webhookEventService
         .markFailed(recordId)
         .catch(() => undefined);
     }
 
+    // ======================================
+    // AUTHENTICATED FAILURE NOTIFICATION
+    // ======================================
+
+    // Invalid authentication, duplicate events
+    // and unclaimed requests must not produce
+    // account notifications.
+
+    // Failed workflow execution results are
+    // already handled by the execution publisher.
+
     if (
-      error instanceof WebhookServiceError
+      authenticatedEvent &&
+      eventClaimed &&
+      !eventFinalized &&
+      (
+        !executionReturned ||
+        !executionReportedFailure
+      )
     ) {
+      await triggerNotificationService
+        .publishWebhookFailure({
+          ...authenticatedEvent,
 
+          ...(executionId
+            ? { executionId }
+            : {}),
+        });
+    }
+
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+
+    if (error instanceof WebhookServiceError) {
       res.status(error.statusCode).json({
-
         success: false,
 
         message: error.message,
@@ -267,7 +306,7 @@ export const receiveWebhook = async (
       return;
     }
 
-    // Do not expose internal error details.
+    // Do not expose private execution details.
 
     next(
       new WebhookServiceError(
@@ -279,7 +318,6 @@ export const receiveWebhook = async (
   } finally {
 
     if (executionSlotAcquired) {
-
       activeExecutions--;
     }
   }

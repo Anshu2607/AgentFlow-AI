@@ -1,13 +1,15 @@
 {
-  "name": "frontend",
+  "name": "agentflow-frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "AgentFlow AI - Agentic AI Workflow Automation Platform",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "npm run lint && npm run build"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",

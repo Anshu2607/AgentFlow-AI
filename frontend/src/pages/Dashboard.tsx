@@ -25,9 +25,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
+import { useAuthStore } from "../store/auth.store";
+import { useSettingsStore } from "../store/settings.store";
+
 import {
-  useAuthStore,
-} from "../store/auth.store";
+  DEFAULT_APPLICATION_PREFERENCES,
+} from "../types/settings.types";
 
 import {
   dashboardService,
@@ -37,41 +40,40 @@ import type {
   DashboardStatistics,
 } from "../types/dashboard.types";
 
+// ==========================================
+// AUTOMATION TEMPLATES
+// ==========================================
+
 const templates = [
   {
     title: "Email automation",
-
     description:
       "Classify incoming emails and extract important information.",
-
     icon: Mail,
-
     prompt:
       "Read incoming emails, classify them by priority and generate a summary.",
   },
   {
     title: "GitHub issue tracker",
-
     description:
       "Analyze repository issues and organize them automatically.",
-
     icon: GitBranch,
-
     prompt:
       "Fetch GitHub issues, classify bugs and feature requests, and generate a report.",
   },
   {
     title: "Document processing",
-
     description:
       "Extract structured information from business documents.",
-
     icon: FileText,
-
     prompt:
       "Analyze a document, extract important information and generate a structured summary.",
   },
 ];
+
+// ==========================================
+// STATUS STYLES
+// ==========================================
 
 const statusStyles: Record<string, string> = {
   active:
@@ -99,11 +101,18 @@ const statusStyles: Record<string, string> = {
     "bg-zinc-800 text-zinc-400",
 };
 
+// ==========================================
+// FORMAT EXECUTION DURATION
+// ==========================================
+
 const formatDuration = (
   duration?: number | null
 ): string => {
-
-  if (duration == null) {
+  if (
+    duration == null ||
+    !Number.isFinite(duration) ||
+    duration < 0
+  ) {
     return "—";
   }
 
@@ -112,19 +121,100 @@ const formatDuration = (
     : `${duration} ms`;
 };
 
+// ==========================================
+// DASHBOARD COMPONENT
+// ==========================================
+
 export default function Dashboard() {
 
   const user = useAuthStore(
     (state) => state.user
   );
 
+  const authGeneration = useAuthStore(
+    (state) => state.authGeneration
+  );
+
+  const ownerId = useSettingsStore(
+    (state) => state.ownerId
+  );
+
+  const settings = useSettingsStore(
+    (state) => state.settings
+  );
+
+  const profile = useSettingsStore(
+    (state) => state.profile
+  );
+
   const navigate = useNavigate();
+
+  // ========================================
+  // RESOLVE ACCOUNT PREFERENCES
+  // ========================================
+
+  const identity = user as
+    | {
+        id?: string;
+        _id?: string;
+      }
+    | null;
+
+  const userId =
+    identity?.id ??
+    identity?._id ??
+    null;
+
+  const ownsSettings =
+    Boolean(
+      userId &&
+      userId === ownerId
+    );
+
+  const preferences =
+    ownsSettings && settings
+      ? settings.preferences
+      : DEFAULT_APPLICATION_PREFERENCES;
+
+  const workspaceName =
+    ownsSettings
+      ? settings?.workspace.name ??
+        "My Workspace"
+      : "My Workspace";
+
+  const workspaceDescription =
+    ownsSettings
+      ? settings?.workspace.description ??
+        ""
+      : "";
+
+  const displayName =
+    ownsSettings &&
+    profile?.id === userId
+      ? profile.name
+      : user?.name ?? "User";
+
+  const firstName =
+    displayName.trim().split(/\s+/)[0] ||
+    "User";
+
+  const compactMode =
+    preferences.compactMode;
+
+  const showWelcomeMessage =
+    preferences.showWelcomeMessage;
+
+  // ========================================
+  // DASHBOARD STATE
+  // ========================================
 
   const [prompt, setPrompt] =
     useState("");
 
   const [data, setData] =
-    useState<DashboardStatistics | null>(null);
+    useState<DashboardStatistics | null>(
+      null
+    );
 
   const [isLoading, setIsLoading] =
     useState(true);
@@ -135,7 +225,23 @@ export default function Dashboard() {
   const [reloadKey, setReloadKey] =
     useState(0);
 
-  // Fetch actual dashboard statistics.
+  const [
+    dataGeneration,
+    setDataGeneration,
+  ] = useState<number | null>(null);
+
+  // ========================================
+  // ACCOUNT CHANGE PROTECTION
+  // ========================================
+
+  const dashboardData =
+    dataGeneration === authGeneration
+      ? data
+      : null;
+
+  // ========================================
+  // FETCH DASHBOARD STATISTICS
+  // ========================================
 
   useEffect(() => {
 
@@ -144,6 +250,7 @@ export default function Dashboard() {
     const loadDashboard = async () => {
 
       setIsLoading(true);
+
       setError("");
 
       try {
@@ -151,21 +258,34 @@ export default function Dashboard() {
         const result =
           await dashboardService.getStatistics();
 
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          useAuthStore
+            .getState()
+            .authGeneration === authGeneration
+        ) {
+
           setData(result);
+
+          setDataGeneration(
+            authGeneration
+          );
         }
 
-      } catch (error) {
+      } catch (requestError) {
 
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          !axios.isCancel(requestError)
+        ) {
 
           setError(
-            axios.isAxiosError(error)
-              ? error.response?.data?.message ??
+            axios.isAxiosError(requestError)
+              ? requestError.response?.data
+                  ?.message ??
                 "Unable to load dashboard statistics."
               : "Something went wrong."
           );
-
         }
 
       } finally {
@@ -173,7 +293,6 @@ export default function Dashboard() {
         if (!cancelled) {
           setIsLoading(false);
         }
-
       }
     };
 
@@ -183,122 +302,234 @@ export default function Dashboard() {
       cancelled = true;
     };
 
-  }, [reloadKey]);
+  }, [
+    reloadKey,
+    authGeneration,
+  ]);
+
+  // Clear unsaved generator input when
+  // the authenticated account changes.
+
+  useEffect(() => {
+    setPrompt("");
+    setError("");
+  }, [authGeneration]);
+
+  // ========================================
+  // OPEN AI GENERATOR
+  // ========================================
 
   const openGenerator = (
     instruction: string
   ) => {
 
+    const normalizedInstruction =
+      instruction.trim();
+
+    if (!normalizedInstruction) {
+      return;
+    }
+
     navigate("/ai-generator", {
       state: {
-        prompt: instruction,
+        prompt: normalizedInstruction,
       },
     });
   };
 
-  const statistics = [
+  // ========================================
+  // DASHBOARD STATISTICS
+  // ========================================
 
+  const statistics = [
     {
       label: "Total workflows",
-      value: data?.workflows.total ?? "—",
+
+      value:
+        dashboardData?.workflows.total ??
+        "—",
+
       icon: Workflow,
+
       color: "text-violet-400",
+
       background: "bg-violet-500/10",
+
       description:
-        `${data?.workflows.draft ?? 0} draft workflows`,
+        `${dashboardData?.workflows.draft ?? 0} draft workflows`,
     },
 
     {
       label: "Active workflows",
-      value: data?.workflows.active ?? "—",
+
+      value:
+        dashboardData?.workflows.active ??
+        "—",
+
       icon: Zap,
+
       color: "text-emerald-400",
+
       background: "bg-emerald-500/10",
-      description: "Ready for execution",
+
+      description:
+        "Ready for execution",
     },
 
     {
       label: "Total executions",
-      value: data?.executions.total ?? "—",
+
+      value:
+        dashboardData?.executions.total ??
+        "—",
+
       icon: Activity,
+
       color: "text-blue-400",
+
       background: "bg-blue-500/10",
+
       description:
-        `${data?.executions.completed ?? 0} completed executions`,
+        `${dashboardData?.executions.completed ?? 0} completed executions`,
     },
 
     {
       label: "Failed executions",
-      value: data?.executions.failed ?? "—",
+
+      value:
+        dashboardData?.executions.failed ??
+        "—",
+
       icon: AlertCircle,
+
       color: "text-red-400",
+
       background: "bg-red-500/10",
-      description: "Failed workflow runs",
+
+      description:
+        "Failed workflow runs",
     },
 
     {
       label: "Success rate",
+
       value:
-        data?.executions.successRate != null
-          ? `${data.executions.successRate}%`
+        dashboardData?.executions.successRate != null
+          ? `${dashboardData.executions.successRate}%`
           : "—",
 
       icon: TrendingUp,
+
       color: "text-emerald-400",
+
       background: "bg-emerald-500/10",
-      description: "Completed vs failed runs",
+
+      description:
+        "Completed vs failed runs",
     },
 
     {
       label: "Average duration",
-      value: formatDuration(
-        data?.executions.averageDurationMs
-      ),
+
+      value:
+        formatDuration(
+          dashboardData
+            ?.executions.averageDurationMs
+        ),
+
       icon: Clock,
+
       color: "text-amber-400",
+
       background: "bg-amber-500/10",
-      description: "Successful executions",
+
+      description:
+        "Successful executions",
     },
   ];
 
+  // ========================================
+  // COMPACT MODE STYLES
+  // ========================================
+
+  const cardPadding =
+    compactMode ? "p-3.5" : "p-5";
+
+  const rowPadding =
+    compactMode ? "p-3" : "p-4";
+
+  const sectionGap =
+    compactMode ? "gap-3" : "gap-4";
+
+  const loadingWithoutData =
+    isLoading && !dashboardData;
+
+  // ========================================
+  // RENDER DASHBOARD
+  // ========================================
+
   return (
-    <div className="space-y-8">
+    <div
+      className={
+        compactMode
+          ? "space-y-5"
+          : "space-y-8"
+      }
+    >
 
-      {/* Header */}
+      {/* DASHBOARD HEADER */}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 
-        <div>
+        <div className="min-w-0">
 
-          <p className="text-sm text-violet-400 mb-2">
-            Workspace overview
+          <p className="mb-2 truncate text-sm text-violet-400">
+            {workspaceName}
           </p>
 
-          <h1 className="text-3xl font-semibold tracking-tight">
-            Welcome, {user?.name.split(" ")[0]}
+          <h1
+            className={`font-semibold tracking-tight ${
+              compactMode
+                ? "text-2xl"
+                : "text-3xl"
+            }`}
+          >
+
+            {showWelcomeMessage
+              ? `Welcome, ${firstName}`
+              : "Workspace overview"}
+
           </h1>
 
-          <p className="text-sm text-zinc-400 mt-2">
-            Build, automate and monitor intelligent workflows.
+          <p className="mt-2 break-words text-sm text-zinc-400">
+
+            {workspaceDescription ||
+              "Build, automate and monitor intelligent workflows."}
+
           </p>
 
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex shrink-0 flex-wrap gap-3">
 
           <button
+            type="button"
             onClick={() =>
-              setReloadKey((value) => value + 1)
+              setReloadKey(
+                (value) => value + 1
+              )
             }
             disabled={isLoading}
             aria-label="Refresh dashboard"
-            className="px-4 py-3 rounded-lg border border-zinc-800 bg-[#111113] text-zinc-400 hover:text-white"
+            className="rounded-lg border border-zinc-800 bg-[#111113] px-4 py-3 text-zinc-400 hover:text-white disabled:opacity-50"
           >
 
             <RefreshCw
               size={18}
               className={
-                isLoading ? "animate-spin" : ""
+                isLoading
+                  ? "animate-spin"
+                  : ""
               }
             />
 
@@ -306,9 +537,8 @@ export default function Dashboard() {
 
           <Link
             to="/workflows"
-            className="flex items-center gap-2 bg-violet-600 hover:bg-violet-500 px-4 py-3 rounded-lg text-sm font-medium"
+            className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-medium text-white hover:bg-violet-500"
           >
-
             <Plus size={18} />
 
             New workflow
@@ -319,21 +549,31 @@ export default function Dashboard() {
 
       </div>
 
-      {/* Error state */}
+      {/* ERROR STATE */}
 
       {error && (
 
-        <div className="flex items-center gap-3 p-4 rounded-lg border border-red-500/20 bg-red-500/10 text-sm text-red-400">
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400"
+        >
 
-          <AlertCircle size={19} />
+          <AlertCircle
+            size={19}
+            className="shrink-0"
+          />
 
           <span className="flex-1">
             {error}
           </span>
 
           <button
+            type="button"
+            disabled={isLoading}
             onClick={() =>
-              setReloadKey((value) => value + 1)
+              setReloadKey(
+                (value) => value + 1
+              )
             }
             className="text-xs underline"
           >
@@ -344,17 +584,23 @@ export default function Dashboard() {
 
       )}
 
-      {/* AI Workflow Generator */}
+      {/* AI WORKFLOW GENERATOR */}
 
-      <section className="relative overflow-hidden rounded-2xl border border-violet-500/20 bg-gradient-to-br from-[#1c132e] to-[#111113] p-6 sm:p-8">
+      <section
+        className={`relative overflow-hidden rounded-2xl border border-violet-500/20 bg-violet-500/5 ${
+          compactMode
+            ? "p-4 sm:p-5"
+            : "p-6 sm:p-8"
+        }`}
+      >
 
-        <div className="absolute right-0 top-0 w-64 h-64 bg-violet-500/10 rounded-full blur-[100px] pointer-events-none" />
+        <div className="pointer-events-none absolute right-0 top-0 h-64 w-64 rounded-full bg-violet-500/10 blur-[100px]" />
 
         <div className="relative">
 
-          <div className="flex items-center gap-3 mb-4">
+          <div className="mb-4 flex items-center gap-3">
 
-            <div className="w-11 h-11 rounded-xl bg-violet-500/15 flex items-center justify-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15">
 
               <Sparkles
                 size={23}
@@ -363,43 +609,60 @@ export default function Dashboard() {
 
             </div>
 
-            <span className="text-xs font-medium bg-violet-500/10 border border-violet-500/20 rounded-full px-3 py-1.5 text-violet-300">
+            <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-300">
+
               AI-powered automation
+
             </span>
 
           </div>
 
           <h2 className="text-2xl font-semibold tracking-tight">
+
             What would you like to automate?
+
           </h2>
 
-          <p className="text-sm text-zinc-400 mt-2 mb-6">
-            Describe a repetitive task in natural language to start creating a workflow.
+          <p
+            className={`mt-2 text-sm text-zinc-400 ${
+              compactMode
+                ? "mb-4"
+                : "mb-6"
+            }`}
+          >
+
+            Describe a repetitive task in natural
+            language to start creating a workflow.
+
           </p>
 
           <textarea
             value={prompt}
             onChange={(event) =>
-              setPrompt(event.target.value)
+              setPrompt(
+                event.target.value
+              )
             }
+            aria-label="Describe your automation"
             placeholder="e.g. Check incoming emails, identify customer complaints and generate a daily report..."
             maxLength={2000}
-            rows={4}
-            className="w-full resize-none rounded-xl bg-black/25 border border-violet-500/20 p-4 text-sm outline-none focus:border-violet-500 placeholder:text-zinc-600 leading-relaxed"
+            rows={compactMode ? 3 : 4}
+            className="w-full resize-none rounded-xl border border-violet-500/20 bg-zinc-950/40 p-4 text-sm leading-relaxed outline-none placeholder:text-zinc-600 focus:border-violet-500"
           />
 
-          <div className="flex items-center justify-between gap-3 mt-4">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
 
             <span className="text-xs text-zinc-500">
               {prompt.length}/2000 characters
             </span>
 
             <button
+              type="button"
               onClick={() =>
-                openGenerator(prompt.trim())
+                openGenerator(prompt)
               }
               disabled={!prompt.trim()}
-              className="flex items-center gap-2 bg-violet-600 hover:bg-violet-500 px-4 py-3 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-medium text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
 
               <Sparkles size={17} />
@@ -416,25 +679,40 @@ export default function Dashboard() {
 
       </section>
 
-      {/* Actual dashboard statistics */}
+      {/* STATISTICS CARDS */}
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <section
+        aria-label="Dashboard statistics"
+        className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 ${sectionGap}`}
+      >
 
         {statistics.map((item) => (
 
           <div
             key={item.label}
-            className="rounded-xl border border-zinc-800 bg-[#111113] p-5"
+            className={`rounded-xl border border-zinc-800 bg-[#111113] ${cardPadding}`}
           >
 
-            <div className="flex items-center justify-between mb-5">
+            <div
+              className={`flex items-center justify-between gap-2 ${
+                compactMode
+                  ? "mb-3"
+                  : "mb-5"
+              }`}
+            >
 
               <p className="text-sm text-zinc-400">
+
                 {item.label}
+
               </p>
 
               <div
-                className={`w-10 h-10 rounded-lg flex items-center justify-center ${item.background}`}
+                className={`flex shrink-0 items-center justify-center rounded-lg ${item.background} ${
+                  compactMode
+                    ? "h-9 w-9"
+                    : "h-10 w-10"
+                }`}
               >
 
                 <item.icon
@@ -446,7 +724,7 @@ export default function Dashboard() {
 
             </div>
 
-            {isLoading && !data ? (
+            {loadingWithoutData ? (
 
               <Loader2
                 size={26}
@@ -455,15 +733,23 @@ export default function Dashboard() {
 
             ) : (
 
-              <p className="text-3xl font-semibold">
+              <p
+                className={`font-semibold ${
+                  compactMode
+                    ? "text-2xl"
+                    : "text-3xl"
+                }`}
+              >
+
                 {item.value}
+
               </p>
 
             )}
 
-            <p className="text-xs text-zinc-500 mt-2">
+            <p className="mt-2 text-xs text-zinc-500">
 
-              {data
+              {dashboardData
                 ? item.description
                 : "Awaiting dashboard data"}
 
@@ -475,15 +761,21 @@ export default function Dashboard() {
 
       </section>
 
-      {/* Recent workflows and executions */}
+      {/* RECENT WORKFLOWS AND EXECUTIONS */}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div
+        className={`grid grid-cols-1 xl:grid-cols-2 ${
+          compactMode
+            ? "gap-4"
+            : "gap-6"
+        }`}
+      >
 
-        {/* Recent workflows */}
+        {/* RECENT WORKFLOWS */}
 
         <section>
 
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
 
             <h2 className="text-lg font-semibold">
               Recent workflows
@@ -493,17 +785,20 @@ export default function Dashboard() {
               to="/workflows"
               className="flex items-center gap-2 text-sm text-violet-400"
             >
+
               View all
+
               <ArrowRight size={16} />
+
             </Link>
 
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-[#111113] overflow-hidden">
+          <div className="overflow-hidden rounded-xl border border-zinc-800 bg-[#111113]">
 
-            {isLoading && !data ? (
+            {loadingWithoutData ? (
 
-              <div className="py-12 flex justify-center">
+              <div className="flex justify-center py-12">
 
                 <Loader2
                   size={24}
@@ -512,83 +807,91 @@ export default function Dashboard() {
 
               </div>
 
-            ) : data?.recentWorkflows.length ? (
+            ) : dashboardData
+                ?.recentWorkflows.length ? (
 
               <div className="divide-y divide-zinc-800">
 
-                {data.recentWorkflows.map(
-                  (workflow) => (
+                {dashboardData
+                  .recentWorkflows.map(
+                    (workflow) => (
 
-                    <div
-                      key={workflow._id}
-                      className="flex items-center gap-3 p-4"
-                    >
-
-                      <div className="w-10 h-10 shrink-0 rounded-lg bg-violet-500/10 flex items-center justify-center">
-
-                        <Workflow
-                          size={19}
-                          className="text-violet-400"
-                        />
-
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-
-                        <p className="text-sm font-medium truncate">
-
-                          {workflow.name}
-
-                        </p>
-
-                        <p className="text-xs text-zinc-500 mt-1">
-
-                          {workflow.nodeCount} nodes
-                          {" · "}
-                          Version {workflow.version}
-
-                        </p>
-
-                      </div>
-
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] capitalize ${
-                          statusStyles[workflow.status]
-                        }`}
+                      <div
+                        key={workflow._id}
+                        className={`flex items-center gap-3 ${rowPadding}`}
                       >
 
-                        {workflow.status}
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-500/10">
 
-                      </span>
+                          <Workflow
+                            size={19}
+                            className="text-violet-400"
+                          />
 
-                    </div>
+                        </div>
 
-                  )
-                )}
+                        <div className="min-w-0 flex-1">
+
+                          <p className="truncate text-sm font-medium">
+
+                            {workflow.name}
+
+                          </p>
+
+                          <p className="mt-1 text-xs text-zinc-500">
+
+                            {workflow.nodeCount} nodes
+                            {" · "}
+                            Version {workflow.version}
+
+                          </p>
+
+                        </div>
+
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] capitalize ${
+                            statusStyles[workflow.status] ??
+                            "bg-zinc-800 text-zinc-400"
+                          }`}
+                        >
+
+                          {workflow.status}
+
+                        </span>
+
+                      </div>
+
+                    )
+                  )}
 
               </div>
 
             ) : (
 
-              <div className="py-12 px-5 text-center">
+              <div className="px-5 py-12 text-center">
 
                 <Workflow
                   size={28}
-                  className="mx-auto text-zinc-600 mb-4"
+                  className="mx-auto mb-4 text-zinc-600"
                 />
 
                 <p className="text-sm text-zinc-400">
+
                   {error
                     ? "Unable to load workflows"
                     : "No workflows yet"}
+
                 </p>
 
                 <Link
                   to="/workflows"
-                  className="inline-flex items-center gap-2 mt-4 text-sm text-violet-400"
+                  className="mt-4 inline-flex items-center gap-2 text-sm text-violet-400"
                 >
+
                   <Plus size={16} />
+
                   Manage workflows
+
                 </Link>
 
               </div>
@@ -599,11 +902,11 @@ export default function Dashboard() {
 
         </section>
 
-        {/* Recent executions */}
+        {/* RECENT EXECUTIONS */}
 
         <section>
 
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
 
             <h2 className="text-lg font-semibold">
               Recent executions
@@ -613,17 +916,20 @@ export default function Dashboard() {
               to="/executions"
               className="flex items-center gap-2 text-sm text-violet-400"
             >
+
               View all
+
               <ArrowRight size={16} />
+
             </Link>
 
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-[#111113] overflow-hidden">
+          <div className="overflow-hidden rounded-xl border border-zinc-800 bg-[#111113]">
 
-            {isLoading && !data ? (
+            {loadingWithoutData ? (
 
-              <div className="py-12 flex justify-center">
+              <div className="flex justify-center py-12">
 
                 <Loader2
                   size={24}
@@ -632,96 +938,101 @@ export default function Dashboard() {
 
               </div>
 
-            ) : data?.recentExecutions.length ? (
+            ) : dashboardData
+                ?.recentExecutions.length ? (
 
               <div className="divide-y divide-zinc-800">
 
-                {data.recentExecutions.map(
-                  (execution) => (
+                {dashboardData
+                  .recentExecutions.map(
+                    (execution) => (
 
-                    <Link
-                      key={execution._id}
-                      to={`/executions?workflowId=${execution.workflowId}`}
-                      className="flex items-center gap-3 p-4 hover:bg-zinc-800/20"
-                    >
-
-                      <div className="w-10 h-10 shrink-0 rounded-lg bg-zinc-800/60 flex items-center justify-center">
-
-                        {execution.status === "completed" ? (
-
-                          <CheckCircle2
-                            size={20}
-                            className="text-emerald-400"
-                          />
-
-                        ) : execution.status === "failed" ? (
-
-                          <AlertCircle
-                            size={20}
-                            className="text-red-400"
-                          />
-
-                        ) : (
-
-                          <Activity
-                            size={20}
-                            className="text-violet-400"
-                          />
-
-                        )}
-
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-
-                        <p className="text-sm font-medium truncate">
-
-                          {execution.workflowName}
-
-                        </p>
-
-                        <p className="text-xs text-zinc-500 mt-1 capitalize">
-
-                          {execution.trigger}
-                          {" · "}
-                          {formatDuration(
-                            execution.durationMs
-                          )}
-
-                        </p>
-
-                      </div>
-
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[11px] capitalize ${
-                          statusStyles[execution.status]
-                        }`}
+                      <Link
+                        key={execution._id}
+                        to={`/executions?workflowId=${execution.workflowId}`}
+                        className={`flex items-center gap-3 hover:bg-zinc-800/20 ${rowPadding}`}
                       >
 
-                        {execution.status}
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-800/60">
 
-                      </span>
+                          {execution.status === "completed" ? (
 
-                    </Link>
+                            <CheckCircle2
+                              size={20}
+                              className="text-emerald-400"
+                            />
 
-                  )
-                )}
+                          ) : execution.status === "failed" ? (
+
+                            <AlertCircle
+                              size={20}
+                              className="text-red-400"
+                            />
+
+                          ) : (
+
+                            <Activity
+                              size={20}
+                              className="text-violet-400"
+                            />
+
+                          )}
+
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+
+                          <p className="truncate text-sm font-medium">
+
+                            {execution.workflowName}
+
+                          </p>
+
+                          <p className="mt-1 text-xs capitalize text-zinc-500">
+
+                            {execution.trigger}
+                            {" · "}
+                            {formatDuration(
+                              execution.durationMs
+                            )}
+
+                          </p>
+
+                        </div>
+
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] capitalize ${
+                            statusStyles[execution.status] ??
+                            "bg-zinc-800 text-zinc-400"
+                          }`}
+                        >
+
+                          {execution.status}
+
+                        </span>
+
+                      </Link>
+
+                    )
+                  )}
 
               </div>
 
             ) : (
 
-              <div className="py-12 px-5 text-center">
+              <div className="px-5 py-12 text-center">
 
                 <Activity
                   size={28}
-                  className="mx-auto text-zinc-600 mb-4"
+                  className="mx-auto mb-4 text-zinc-600"
                 />
 
                 <p className="text-sm text-zinc-400">
+
                   {error
                     ? "Unable to load executions"
                     : "No executions yet"}
+
                 </p>
 
               </div>
@@ -734,31 +1045,52 @@ export default function Dashboard() {
 
       </div>
 
-      {/* Automation templates */}
+      {/* AUTOMATION TEMPLATES */}
 
       <section>
 
-        <h2 className="text-lg font-semibold mb-2">
+        <h2 className="mb-2 text-lg font-semibold">
+
           Get started with templates
+
         </h2>
 
-        <p className="text-sm text-zinc-500 mb-5">
+        <p
+          className={`text-sm text-zinc-500 ${
+            compactMode
+              ? "mb-3"
+              : "mb-5"
+          }`}
+        >
+
           Explore common business automation ideas.
+
         </p>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div
+          className={`grid grid-cols-1 md:grid-cols-3 ${sectionGap}`}
+        >
 
           {templates.map((template) => (
 
             <button
               key={template.title}
+              type="button"
               onClick={() =>
-                openGenerator(template.prompt)
+                openGenerator(
+                  template.prompt
+                )
               }
-              className="text-left border border-zinc-800 rounded-xl bg-[#111113] p-5 hover:border-violet-500/40 transition-colors"
+              className={`rounded-xl border border-zinc-800 bg-[#111113] text-left transition-colors hover:border-violet-500/40 ${cardPadding}`}
             >
 
-              <div className="w-11 h-11 rounded-xl bg-violet-500/10 flex items-center justify-center mb-4">
+              <div
+                className={`flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/10 ${
+                  compactMode
+                    ? "mb-3"
+                    : "mb-4"
+                }`}
+              >
 
                 <template.icon
                   size={21}
@@ -767,15 +1099,25 @@ export default function Dashboard() {
 
               </div>
 
-              <h3 className="font-medium text-sm">
+              <h3 className="text-sm font-medium">
+
                 {template.title}
+
               </h3>
 
-              <p className="text-xs leading-relaxed text-zinc-500 mt-2">
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+
                 {template.description}
+
               </p>
 
-              <div className="flex items-center gap-2 text-xs text-violet-400 mt-5">
+              <div
+                className={`flex items-center gap-2 text-xs text-violet-400 ${
+                  compactMode
+                    ? "mt-3"
+                    : "mt-5"
+                }`}
+              >
 
                 Use template
 

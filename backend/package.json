@@ -1,19 +1,34 @@
 {
   "name": "agentflow-backend",
   "version": "1.0.0",
+  "private": true,
   "description": "Agentic AI Workflow Automation Platform",
-  "main": "index.js",
+  "main": "dist/server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:webhook",
+    "test:webhook": "tsx src/triggers/webhook/webhook-security.test.ts",
+    "check": "npm run typecheck && npm run test"
   },
-  "keywords": [],
+  "keywords": [
+    "agentic-ai",
+    "workflow-automation",
+    "typescript",
+    "express",
+    "mongodb",
+    "langgraph",
+    "webhooks",
+    "scheduler"
+  ],
   "author": "",
   "license": "ISC",
-  "type": "module",
   "dependencies": {
     "@langchain/core": "^1.5.1",
     "@langchain/google": "^0.2.17",

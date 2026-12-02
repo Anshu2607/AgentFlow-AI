@@ -17,6 +17,7 @@ export interface IUser extends Document {
   isEmailVerified: boolean;
   isActive: boolean;
   lastLogin: Date | null;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -74,6 +75,25 @@ const userSchema = new Schema<IUser>(
       type: Date,
       default: null,
     },
+
+    // Authentication generation.
+    // Increment after security-sensitive
+    // account changes.
+
+    tokenVersion: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+
+      validate: {
+        validator: (value: number) =>
+          Number.isSafeInteger(value),
+
+        message:
+          "Token version must be a valid integer",
+      },
+    },
   },
 
   {
@@ -82,6 +102,7 @@ const userSchema = new Schema<IUser>(
     toJSON: {
       transform(_doc, ret) {
         Reflect.deleteProperty(ret, "password");
+        Reflect.deleteProperty(ret, "tokenVersion");
         Reflect.deleteProperty(ret, "__v");
 
         return ret;

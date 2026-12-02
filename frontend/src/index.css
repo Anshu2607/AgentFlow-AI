@@ -1,14 +1,66 @@
 @import "tailwindcss";
 
+/* ==========================================
+   DEFAULT DARK THEME
+========================================== */
+
 :root {
   font-family: Inter, Arial, sans-serif;
+
   color: #f8fafc;
   background-color: #09090b;
+
+  color-scheme: dark;
+
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  --app-background: #09090b;
+  --app-surface: #18181b;
+  --app-surface-secondary: #27272a;
+  --app-border: #27272a;
+
+  --app-text: #fafafa;
+  --app-text-secondary: #d4d4d8;
+  --app-text-muted: #a1a1aa;
+
+  --app-input-background: #09090b;
+
+  --app-scrollbar-track: #09090b;
+  --app-scrollbar-thumb: #3f3f46;
 }
+
+/* ==========================================
+   LIGHT THEME VARIABLES
+========================================== */
+
+:root[data-theme="light"] {
+  color: #18181b;
+  background-color: #f4f4f5;
+
+  color-scheme: light;
+
+  --app-background: #f4f4f5;
+  --app-surface: #ffffff;
+  --app-surface-secondary: #e4e4e7;
+  --app-border: #d4d4d8;
+
+  --app-text: #18181b;
+  --app-text-secondary: #3f3f46;
+  --app-text-muted: #52525b;
+
+  --app-input-background: #ffffff;
+
+  --app-scrollbar-track: #f4f4f5;
+  --app-scrollbar-thumb: #d4d4d8;
+}
+
+/* ==========================================
+   GLOBAL ELEMENTS
+========================================== */
 
 body {
   margin: 0;
@@ -20,6 +72,445 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
 * {
   box-sizing: border-box;
+}
+
+.agentflow-shell {
+  background-color: var(--app-background);
+  color: var(--app-text);
+}
+
+/* ==========================================
+   CUSTOM SCROLLBARS
+========================================== */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color:
+    var(--app-scrollbar-thumb)
+    var(--app-scrollbar-track);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--app-scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--app-scrollbar-thumb);
+  border-radius: 8px;
+}
+
+/* ==========================================
+   LIGHT THEME COMPATIBILITY LAYER
+
+   Existing components use dark Tailwind
+   utility classes. These scoped overrides
+   adapt their common colors in light mode.
+========================================== */
+
+/* Main backgrounds */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-zinc-950,
+  .bg-black,
+  .bg-\[\#09090b\]
+) {
+  background-color: #f4f4f5;
+}
+
+/* Card and panel surfaces */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-zinc-900,
+  .bg-\[\#18181b\],
+  .bg-\[\#111113\],
+  .bg-\[\#111114\]
+) {
+  background-color: #ffffff;
+}
+
+/* Secondary surfaces */
+
+[data-theme="light"] .agentflow-shell
+.bg-zinc-800 {
+  background-color: #e4e4e7;
+}
+
+[data-theme="light"] .agentflow-shell
+.bg-zinc-700 {
+  background-color: #d4d4d8;
+}
+
+/* Translucent dark surfaces */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-zinc-900\/30,
+  .bg-zinc-900\/40,
+  .bg-zinc-900\/50,
+  .bg-zinc-900\/60,
+  .bg-zinc-900\/70,
+  .bg-zinc-900\/80
+) {
+  background-color: #ffffff;
+}
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-zinc-950\/20,
+  .bg-zinc-950\/30,
+  .bg-zinc-950\/40,
+  .bg-zinc-950\/50,
+  .bg-zinc-950\/60,
+  .bg-zinc-950\/70,
+  .bg-zinc-950\/80
+) {
+  background-color: #f4f4f5;
+}
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-zinc-800\/30,
+  .bg-zinc-800\/40,
+  .bg-zinc-800\/50,
+  .bg-zinc-800\/60,
+  .bg-zinc-800\/70
+) {
+  background-color: #e4e4e7;
+}
+
+/* ==========================================
+   LIGHT THEME TEXT COLORS
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .text-white,
+  .text-zinc-50,
+  .text-zinc-100
+) {
+  color: #18181b;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-zinc-200 {
+  color: #27272a;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-zinc-300 {
+  color: #3f3f46;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-zinc-400 {
+  color: #52525b;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-zinc-500 {
+  color: #52525b;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-zinc-600 {
+  color: #71717a;
+}
+
+/* ==========================================
+   LIGHT THEME BORDERS
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .border-zinc-950,
+  .border-zinc-900,
+  .border-zinc-800
+) {
+  border-color: #e4e4e7;
+}
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .border-zinc-700,
+  .border-zinc-600
+) {
+  border-color: #d4d4d8;
+}
+
+[data-theme="light"] .agentflow-shell
+.divide-zinc-800 > :not(:last-child) {
+  border-color: #e4e4e7;
+}
+
+/* ==========================================
+   LIGHT THEME ACCENT COLORS
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+.text-violet-400 {
+  color: #7c3aed;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-violet-300 {
+  color: #6d28d9;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-emerald-400 {
+  color: #047857;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-green-400 {
+  color: #15803d;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-red-400 {
+  color: #b91c1c;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-amber-400 {
+  color: #92400e;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-orange-400 {
+  color: #c2410c;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-sky-400 {
+  color: #0369a1;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-blue-400 {
+  color: #1d4ed8;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-teal-400 {
+  color: #0f766e;
+}
+
+[data-theme="light"] .agentflow-shell
+.text-yellow-400 {
+  color: #854d0e;
+}
+
+/* ==========================================
+   PRESERVE CONTRAST ON SOLID BUTTONS
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-violet-600,
+  .bg-violet-500,
+  .bg-blue-600,
+  .bg-emerald-600,
+  .bg-green-600,
+  .bg-red-600,
+  .bg-indigo-600
+).text-white {
+  color: #ffffff;
+}
+
+[data-theme="light"] .agentflow-shell
+:is(
+  .bg-violet-600,
+  .bg-blue-600,
+  .bg-emerald-600,
+  .bg-red-600,
+  .bg-indigo-600
+) .text-white {
+  color: #ffffff;
+}
+
+/* ==========================================
+   LIGHT THEME INTERACTIVE STATES
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+.hover\:bg-zinc-800:hover {
+  background-color: #e4e4e7;
+}
+
+[data-theme="light"] .agentflow-shell
+.hover\:bg-zinc-800\/70:hover {
+  background-color: #e4e4e7;
+}
+
+[data-theme="light"] .agentflow-shell
+.hover\:bg-zinc-900:hover {
+  background-color: #f4f4f5;
+}
+
+[data-theme="light"] .agentflow-shell
+.hover\:text-white:hover {
+  color: #18181b;
+}
+
+[data-theme="light"] .agentflow-shell
+.hover\:text-zinc-200:hover {
+  color: #27272a;
+}
+
+[data-theme="light"] .agentflow-shell
+.hover\:border-zinc-600:hover {
+  border-color: #a1a1aa;
+}
+
+/* ==========================================
+   LIGHT THEME FORM CONTROLS
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+:is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select
+) {
+  background-color: var(--app-input-background);
+  color: var(--app-text);
+}
+
+[data-theme="light"] .agentflow-shell
+input::placeholder,
+
+[data-theme="light"] .agentflow-shell
+textarea::placeholder {
+  color: #71717a;
+}
+
+[data-theme="light"] .agentflow-shell
+select option {
+  background-color: #ffffff;
+  color: #18181b;
+}
+
+/* ==========================================
+   REACT FLOW LIGHT THEME
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+.react-flow {
+  background-color: #f4f4f5;
+
+  --xy-background-color-default: #f4f4f5;
+  --xy-edge-stroke-default: #a1a1aa;
+
+  --xy-controls-button-background-color-default: #ffffff;
+
+  --xy-controls-button-background-color-hover-default: #e4e4e7;
+
+  --xy-controls-button-color-default: #3f3f46;
+
+  --xy-controls-button-border-color-default: #d4d4d8;
+
+  --xy-minimap-background-color-default: #ffffff;
+}
+
+[data-theme="light"] .agentflow-shell
+.react-flow__background {
+  background-color: #f4f4f5;
+}
+
+[data-theme="light"] .agentflow-shell
+.react-flow__controls {
+  background-color: #ffffff;
+  border-color: #d4d4d8;
+}
+
+[data-theme="light"] .agentflow-shell
+.react-flow__controls-button {
+  background-color: #ffffff;
+  color: #3f3f46;
+  border-color: #d4d4d8;
+  fill: currentColor;
+}
+
+[data-theme="light"] .agentflow-shell
+.react-flow__controls-button:hover {
+  background-color: #e4e4e7;
+}
+
+/* ==========================================
+   RECHARTS LIGHT THEME
+========================================== */
+
+[data-theme="light"] .agentflow-shell
+.recharts-cartesian-grid line {
+  stroke: #e4e4e7;
+}
+
+[data-theme="light"] .agentflow-shell
+.recharts-cartesian-axis-tick-value {
+  fill: #52525b;
+}
+
+[data-theme="light"] .agentflow-shell
+.recharts-legend-item-text {
+  color: #3f3f46 !important;
+}
+
+[data-theme="light"] .agentflow-shell
+.recharts-default-tooltip {
+  background-color: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  color: #18181b !important;
+}
+
+[data-theme="light"] .agentflow-shell
+.recharts-tooltip-label {
+  color: #18181b;
+}
+
+/* ==========================================
+   COMPACT MODE
+========================================== */
+
+[data-density="compact"] .agentflow-page
+.agentflow-density-card {
+  padding: 12px;
+}
+
+[data-density="compact"] .agentflow-page
+.agentflow-density-section {
+  gap: 12px;
+}
+
+/* ==========================================
+   ACCESSIBILITY
+========================================== */
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
