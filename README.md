@@ -339,6 +339,28 @@ AgentFlow AI demonstrates practical implementation of:
 - Fault-tolerant execution
 - Application observability
 
-## License
+## Live Deployment
 
-See the repository license, if provided, for applicable usage and distribution terms.
+- Application: https://agent-flow-ai-gamma.vercel.app
+- Backend API: https://agentflow-ai-4j70.onrender.com
+
+## Copyright and License
+
+Copyright © 2026 YOUR_LEGAL_NAME. All rights reserved.
+
+AgentFlow AI is distributed under a custom
+source-available non-commercial license.
+
+Personal learning and non-commercial evaluation
+are permitted under the license terms.
+
+Commercial use, commercial redistribution, sale,
+monetization and commercial integration require
+prior written permission from the copyright holder.
+
+- [License](LICENSE)
+- [Copyright Notice](COPYRIGHT.md)
+- [Security Policy](SECURITY.md)
+
+For commercial licensing or partnership inquiries,
+contact the repository owner through GitHub.
